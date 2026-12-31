@@ -1,0 +1,5792 @@
+--[[
+    ╔══════════════════════════════════════════════════════════════════════════╗
+    ║                          VNOK UI LIBRARY (v2.0.0)                       ║
+    ║                 Modular Roblox Studio UI Framework (Luau)               ║
+    ╠══════════════════════════════════════════════════════════════════════════╣
+    ║  Môi trường   : Roblox Studio (Client / LocalScript / ModuleScript)     ║
+    ║  Kiến trúc    : Standard Roblox Services (không dùng API ngoài luồng)   ║
+    ║  Thành phần   : Signal, Janitor, Theme Engine, Config Manager, Toast,   ║
+    ║                 Modal, Tooltip, Command Palette, Key Gate, Window,      ║
+    ║                 Tab, Accordion Section, Button, Toggle, Checkbox,       ║
+    ║                 Slider, RangeSlider, Input, Dropdown, MultiDropdown,    ║
+    ║                 Keybind, ColorPicker, ProgressBar, StatCard, List,      ║
+    ║                 SegmentedControl, BadgeRow, Built-in Settings Tab.      ║
+    ║                                                                          ║
+    ║  Cách dùng:                                                              ║
+    ║    1. Đặt file này vào ReplicatedStorage dưới dạng ModuleScript "vnok". ║
+    ║    2. Trong LocalScript (StarterPlayerScripts):                         ║
+    ║         local VNOK = require(game.ReplicatedStorage:WaitForChild("vnok"))║
+    ║         local Window = VNOK:CreateWindow({ Title = "My Game UI" })      ║
+    ║         local Tab = Window:CreateTab("Chung")                           ║
+    ║         Tab:CreateButton({ Name = "Test", Callback = function() end })  ║
+    ╚══════════════════════════════════════════════════════════════════════════╝
+]]
+
+-- ============================================================================
+-- SECTION 1: SERVICES & GLOBAL CONSTANTS
+-- ============================================================================
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local TextService = game:GetService("TextService")
+local GuiService = game:GetService("GuiService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer and LocalPlayer:WaitForChild("PlayerGui") or nil
+
+local VNOK = {}
+VNOK.__index = VNOK
+VNOK.Version = "2.0.0"
+VNOK.Author = "VNOK Community"
+VNOK.Windows = {}
+VNOK.Flags = {}
+VNOK.ThemeBindings = {}
+VNOK.RegisteredThemes = {}
+VNOK.ActiveThemeName = "Dark"
+VNOK.GlobalScale = 1.0
+VNOK.NotificationPosition = "BottomRight"
+VNOK.MaxNotifications = 5
+VNOK.TooltipsEnabled = true
+VNOK.AnimationsEnabled = true
+VNOK.DefaultToggleKey = Enum.KeyCode.RightShift
+VNOK.LibraryInitialized = false
+
+local CONSTANTS = {
+	MIN_WINDOW_WIDTH = 420,
+	MIN_WINDOW_HEIGHT = 300,
+	MAX_WINDOW_WIDTH = 1280,
+	MAX_WINDOW_HEIGHT = 900,
+	DEFAULT_WINDOW_WIDTH = 620,
+	DEFAULT_WINDOW_HEIGHT = 430,
+	HEADER_HEIGHT = 48,
+	SIDEBAR_WIDTH = 162,
+	CORNER_RADIUS_LG = 12,
+	CORNER_RADIUS_MD = 8,
+	CORNER_RADIUS_SM = 6,
+	CORNER_RADIUS_XS = 4,
+	ANIM_FAST = 0.12,
+	ANIM_NORMAL = 0.22,
+	ANIM_SLOW = 0.35,
+	ANIM_SPRING = 0.42,
+	TOOLTIP_DELAY = 0.45,
+	DEFAULT_FONT = Enum.Font.Gotham,
+	DEFAULT_FONT_MEDIUM = Enum.Font.GothamMedium,
+	DEFAULT_FONT_SEMIBOLD = Enum.Font.GothamSemibold,
+	DEFAULT_FONT_BOLD = Enum.Font.GothamBold,
+	DEFAULT_FONT_MONO = Enum.Font.RobotoMono,
+	CONFIG_SCHEMA_VERSION = 1,
+	KEY_MAX_ATTEMPTS = 5,
+	KEY_COOLDOWN_SECONDS = 10,
+	DOUBLE_CLICK_THRESHOLD = 0.32,
+	SCROLLBAR_THICKNESS = 4,
+	Z_BASE = 1,
+	Z_OVERLAY = 50,
+	Z_DROPDOWN = 120,
+	Z_MODAL = 250,
+	Z_COMMAND = 300,
+	Z_TOAST = 400,
+	Z_TOOLTIP = 500,
+}
+
+-- Bảng ánh xạ tên phím hiển thị ngắn gọn cho Keybind & UI
+local KEY_DISPLAY_NAMES = {
+	[Enum.KeyCode.LeftShift] = "LShift",
+	[Enum.KeyCode.RightShift] = "RShift",
+	[Enum.KeyCode.LeftControl] = "LCtrl",
+	[Enum.KeyCode.RightControl] = "RCtrl",
+	[Enum.KeyCode.LeftAlt] = "LAlt",
+	[Enum.KeyCode.RightAlt] = "RAlt",
+	[Enum.KeyCode.CapsLock] = "Caps",
+	[Enum.KeyCode.Backspace] = "Bksp",
+	[Enum.KeyCode.Escape] = "Esc",
+	[Enum.KeyCode.Return] = "Enter",
+	[Enum.KeyCode.Space] = "Space",
+	[Enum.KeyCode.Tab] = "Tab",
+	[Enum.KeyCode.Insert] = "Ins",
+	[Enum.KeyCode.Delete] = "Del",
+	[Enum.KeyCode.PageUp] = "PgUp",
+	[Enum.KeyCode.PageDown] = "PgDn",
+	[Enum.KeyCode.Home] = "Home",
+	[Enum.KeyCode.End] = "End",
+	[Enum.KeyCode.Up] = "Up",
+	[Enum.KeyCode.Down] = "Down",
+	[Enum.KeyCode.Left] = "Left",
+	[Enum.KeyCode.Right] = "Right",
+	[Enum.KeyCode.Minus] = "-",
+	[Enum.KeyCode.Equals] = "=",
+	[Enum.KeyCode.LeftBracket] = "[",
+	[Enum.KeyCode.RightBracket] = "]",
+	[Enum.KeyCode.Semicolon] = ";",
+	[Enum.KeyCode.Quote] = "'",
+	[Enum.KeyCode.Comma] = ",",
+	[Enum.KeyCode.Period] = ".",
+	[Enum.KeyCode.Slash] = "/",
+	[Enum.KeyCode.BackSlash] = "\\",
+	[Enum.KeyCode.Backquote] = "`",
+	[Enum.KeyCode.One] = "1",
+	[Enum.KeyCode.Two] = "2",
+	[Enum.KeyCode.Three] = "3",
+	[Enum.KeyCode.Four] = "4",
+	[Enum.KeyCode.Five] = "5",
+	[Enum.KeyCode.Six] = "6",
+	[Enum.KeyCode.Seven] = "7",
+	[Enum.KeyCode.Eight] = "8",
+	[Enum.KeyCode.Nine] = "9",
+	[Enum.KeyCode.Zero] = "0",
+}
+
+local MOUSE_DISPLAY_NAMES = {
+	[Enum.UserInputType.MouseButton1] = "MB1",
+	[Enum.UserInputType.MouseButton2] = "MB2",
+	[Enum.UserInputType.MouseButton3] = "MB3",
+}
+
+-- Bảng ký tự biểu tượng Unicode nhẹ, không phụ thuộc Asset ID bên ngoài
+local ICONS = {
+	Search = "⌕",
+	Settings = "⚙",
+	Close = "×",
+	Minimize = "−",
+	Maximize = "□",
+	Restore = "❐",
+	Check = "✓",
+	Info = "i",
+	Success = "✓",
+	Warning = "!",
+	Error = "×",
+	ChevronDown = "▾",
+	ChevronRight = "▸",
+	ChevronUp = "▴",
+	Plus = "+",
+	Trash = "⌫",
+	Copy = "⎘",
+	Key = "⚿",
+	Palette = "◉",
+	Lock = "🔒",
+	Unlock = "🔓",
+	Star = "★",
+	Dot = "•",
+	Folder = "▤",
+	Sliders = "≡",
+	Refresh = "↻",
+	Download = "↓",
+	Upload = "↑",
+}
+
+-- ============================================================================
+-- SECTION 2: SIGNAL CLASS (Custom Event Dispatcher)
+-- ============================================================================
+
+local Signal = {}
+Signal.__index = Signal
+
+local Connection = {}
+Connection.__index = Connection
+
+function Connection.new(signal, fn)
+	local self = setmetatable({}, Connection)
+	self._signal = signal
+	self._fn = fn
+	self.Connected = true
+	return self
+end
+
+function Connection:Disconnect()
+	if not self.Connected then
+		return
+	end
+	self.Connected = false
+	local list = self._signal._connections
+	for i = #list, 1, -1 do
+		if list[i] == self then
+			table.remove(list, i)
+			break
+		end
+	end
+end
+
+function Signal.new()
+	local self = setmetatable({}, Signal)
+	self._connections = {}
+	self._waiting = {}
+	return self
+end
+
+function Signal:Connect(fn)
+	assert(typeof(fn) == "function", "Signal:Connect expects a function")
+	local conn = Connection.new(self, fn)
+	table.insert(self._connections, conn)
+	return conn
+end
+
+function Signal:Once(fn)
+	assert(typeof(fn) == "function", "Signal:Once expects a function")
+	local conn
+	conn = self:Connect(function(...)
+		conn:Disconnect()
+		fn(...)
+	end)
+	return conn
+end
+
+function Signal:Wait()
+	local thread = coroutine.running()
+	table.insert(self._waiting, thread)
+	return coroutine.yield()
+end
+
+function Signal:Fire(...)
+	local snapshot = table.clone(self._connections)
+	for _, conn in ipairs(snapshot) do
+		if conn.Connected then
+			task.spawn(conn._fn, ...)
+		end
+	end
+
+	if #self._waiting > 0 then
+		local waiting = self._waiting
+		self._waiting = {}
+		for _, thread in ipairs(waiting) do
+			task.spawn(thread, ...)
+		end
+	end
+end
+
+function Signal:GetConnectionCount()
+	return #self._connections
+end
+
+function Signal:DisconnectAll()
+	for i = #self._connections, 1, -1 do
+		self._connections[i].Connected = false
+		self._connections[i] = nil
+	end
+	self._waiting = {}
+end
+
+function Signal:Destroy()
+	self:DisconnectAll()
+	setmetatable(self, nil)
+end
+
+VNOK.Signal = Signal
+
+-- ============================================================================
+-- SECTION 3: JANITOR / MAID (Resource Lifecycle Manager)
+-- ============================================================================
+
+local Janitor = {}
+Janitor.__index = Janitor
+
+function Janitor.new()
+	local self = setmetatable({}, Janitor)
+	self._tasks = {}
+	self._named = {}
+	self._cleaned = false
+	return self
+end
+
+function Janitor:Add(taskObj, methodName, key)
+	if key ~= nil and self._named[key] ~= nil then
+		self:Remove(key)
+	end
+
+	local entry = {
+		Object = taskObj,
+		Method = methodName,
+	}
+
+	if key ~= nil then
+		self._named[key] = entry
+	else
+		table.insert(self._tasks, entry)
+	end
+
+	return taskObj
+end
+
+function Janitor:Connect(rbxSignal, fn, key)
+	local conn = rbxSignal:Connect(fn)
+	return self:Add(conn, "Disconnect", key)
+end
+
+function Janitor:LinkToInstance(instance)
+	return self:Connect(instance.Destroying, function()
+		self:Destroy()
+	end)
+end
+
+local function cleanupEntry(entry)
+	local obj = entry.Object
+	local method = entry.Method
+
+	if obj == nil then
+		return
+	end
+
+	local t = typeof(obj)
+	if method and (t == "Instance" or t == "table" or t == "RBXScriptConnection") then
+		local fn = obj[method]
+		if typeof(fn) == "function" then
+			pcall(fn, obj)
+			return
+		end
+	end
+
+	if t == "RBXScriptConnection" then
+		pcall(function()
+			obj:Disconnect()
+		end)
+	elseif t == "Instance" then
+		pcall(function()
+			obj:Destroy()
+		end)
+	elseif t == "function" then
+		pcall(obj)
+	elseif t == "thread" then
+		pcall(task.cancel, obj)
+	elseif t == "table" then
+		if typeof(obj.Destroy) == "function" then
+			pcall(obj.Destroy, obj)
+		elseif typeof(obj.Disconnect) == "function" then
+			pcall(obj.Disconnect, obj)
+		end
+	end
+end
+
+function Janitor:Remove(key)
+	local entry = self._named[key]
+	if entry then
+		self._named[key] = nil
+		cleanupEntry(entry)
+	end
+end
+
+function Janitor:Get(key)
+	local entry = self._named[key]
+	return entry and entry.Object or nil
+end
+
+function Janitor:Cleanup()
+	for key, entry in pairs(self._named) do
+		self._named[key] = nil
+		cleanupEntry(entry)
+	end
+	for i = #self._tasks, 1, -1 do
+		local entry = self._tasks[i]
+		self._tasks[i] = nil
+		cleanupEntry(entry)
+	end
+end
+
+function Janitor:Destroy()
+	if self._cleaned then
+		return
+	end
+	self._cleaned = true
+	self:Cleanup()
+	setmetatable(self, nil)
+end
+
+VNOK.Janitor = Janitor
+
+-- ============================================================================
+-- SECTION 4: UTILITIES (Math, Color, String, Table, Timing)
+-- ============================================================================
+
+local Utils = {}
+
+function Utils.Clamp(n, minVal, maxVal)
+	if n < minVal then
+		return minVal
+	elseif n > maxVal then
+		return maxVal
+	end
+	return n
+end
+
+function Utils.Lerp(a, b, t)
+	return a + (b - a) * t
+end
+
+function Utils.InverseLerp(a, b, value)
+	if math.abs(b - a) < 1e-9 then
+		return 0
+	end
+	return Utils.Clamp((value - a) / (b - a), 0, 1)
+end
+
+function Utils.Round(value, increment)
+	increment = increment or 1
+	if increment == 0 then
+		return value
+	end
+	return math.floor(value / increment + 0.5) * increment
+end
+
+function Utils.FormatNumber(value, decimals)
+	decimals = decimals or 0
+	if decimals <= 0 then
+		return tostring(math.floor(value + 0.5))
+	end
+	local fmt = "%." .. tostring(decimals) .. "f"
+	return string.format(fmt, value)
+end
+
+function Utils.FormatKeyName(key)
+	if typeof(key) == "EnumItem" then
+		if key.EnumType == Enum.KeyCode then
+			return KEY_DISPLAY_NAMES[key] or key.Name
+		elseif key.EnumType == Enum.UserInputType then
+			return MOUSE_DISPLAY_NAMES[key] or key.Name
+		end
+		return key.Name
+	elseif typeof(key) == "string" then
+		return key
+	end
+	return "None"
+end
+
+function Utils.ParseEnumKey(name)
+	if typeof(name) == "EnumItem" then
+		return name
+	end
+	if typeof(name) ~= "string" then
+		return Enum.KeyCode.Unknown
+	end
+	local okKey, keyEnum = pcall(function()
+		return Enum.KeyCode[name]
+	end)
+	if okKey and keyEnum then
+		return keyEnum
+	end
+	local okMouse, mouseEnum = pcall(function()
+		return Enum.UserInputType[name]
+	end)
+	if okMouse and mouseEnum then
+		return mouseEnum
+	end
+	return Enum.KeyCode.Unknown
+end
+
+function Utils.ColorToHex(color)
+	local r = Utils.Clamp(math.floor(color.R * 255 + 0.5), 0, 255)
+	local g = Utils.Clamp(math.floor(color.G * 255 + 0.5), 0, 255)
+	local b = Utils.Clamp(math.floor(color.B * 255 + 0.5), 0, 255)
+	return string.format("#%02X%02X%02X", r, g, b)
+end
+
+function Utils.HexToColor(hex)
+	if typeof(hex) ~= "string" then
+		return nil
+	end
+	local cleaned = hex:gsub("^#", ""):gsub("%s+", "")
+	if #cleaned == 3 then
+		local r = cleaned:sub(1, 1)
+		local g = cleaned:sub(2, 2)
+		local b = cleaned:sub(3, 3)
+		cleaned = r .. r .. g .. g .. b .. b
+	end
+	if #cleaned ~= 6 then
+		return nil
+	end
+	local r = tonumber(cleaned:sub(1, 2), 16)
+	local g = tonumber(cleaned:sub(3, 4), 16)
+	local b = tonumber(cleaned:sub(5, 6), 16)
+	if not (r and g and b) then
+		return nil
+	end
+	return Color3.fromRGB(r, g, b)
+end
+
+function Utils.ColorToTable(color)
+	return {
+		R = math.floor(color.R * 255 + 0.5),
+		G = math.floor(color.G * 255 + 0.5),
+		B = math.floor(color.B * 255 + 0.5),
+	}
+end
+
+function Utils.TableToColor(tbl)
+	if typeof(tbl) ~= "table" then
+		return Color3.fromRGB(255, 255, 255)
+	end
+	return Color3.fromRGB(
+		Utils.Clamp(tonumber(tbl.R) or 255, 0, 255),
+		Utils.Clamp(tonumber(tbl.G) or 255, 0, 255),
+		Utils.Clamp(tonumber(tbl.B) or 255, 0, 255)
+	)
+end
+
+function Utils.LightenColor(color, amount)
+	amount = Utils.Clamp(amount or 0.12, 0, 1)
+	return Color3.new(
+		Utils.Lerp(color.R, 1, amount),
+		Utils.Lerp(color.G, 1, amount),
+		Utils.Lerp(color.B, 1, amount)
+	)
+end
+
+function Utils.DarkenColor(color, amount)
+	amount = Utils.Clamp(amount or 0.12, 0, 1)
+	return Color3.new(
+		Utils.Lerp(color.R, 0, amount),
+		Utils.Lerp(color.G, 0, amount),
+		Utils.Lerp(color.B, 0, amount)
+	)
+end
+
+function Utils.GetLuminance(color)
+	return 0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B
+end
+
+function Utils.GetContrastText(bgColor)
+	if Utils.GetLuminance(bgColor) > 0.58 then
+		return Color3.fromRGB(20, 20, 24)
+	end
+	return Color3.fromRGB(245, 246, 250)
+end
+
+function Utils.Trim(str)
+	if typeof(str) ~= "string" then
+		return ""
+	end
+	return (str:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+function Utils.Split(str, sep)
+	local result = {}
+	if typeof(str) ~= "string" or str == "" then
+		return result
+	end
+	sep = sep or ","
+	local pattern = string.format("([^%s]+)", sep)
+	for token in string.gmatch(str, pattern) do
+		table.insert(result, Utils.Trim(token))
+	end
+	return result
+end
+
+function Utils.FuzzyMatch(haystack, needle)
+	needle = Utils.Trim(tostring(needle or "")):lower()
+	if needle == "" then
+		return true
+	end
+	haystack = tostring(haystack or ""):lower()
+	if haystack:find(needle, 1, true) then
+		return true
+	end
+	local idx = 1
+	for i = 1, #needle do
+		local ch = needle:sub(i, i)
+		local found = haystack:find(ch, idx, true)
+		if not found then
+			return false
+		end
+		idx = found + 1
+	end
+	return true
+end
+
+function Utils.DeepCopy(orig)
+	if typeof(orig) ~= "table" then
+		return orig
+	end
+	local copy = {}
+	for k, v in pairs(orig) do
+		copy[Utils.DeepCopy(k)] = Utils.DeepCopy(v)
+	end
+	return copy
+end
+
+function Utils.MergeTables(defaults, overrides)
+	local result = Utils.DeepCopy(defaults or {})
+	if typeof(overrides) ~= "table" then
+		return result
+	end
+	for k, v in pairs(overrides) do
+		if typeof(v) == "table" and typeof(result[k]) == "table" then
+			result[k] = Utils.MergeTables(result[k], v)
+		else
+			result[k] = v
+		end
+	end
+	return result
+end
+
+function Utils.GenerateId(prefix)
+	prefix = prefix or "vnok"
+	local ok, guid = pcall(function()
+		return HttpService:GenerateGUID(false)
+	end)
+	if ok and guid then
+		return prefix .. "_" .. guid:sub(1, 8)
+	end
+	return prefix .. "_" .. tostring(math.random(100000, 999999))
+end
+
+function Utils.MeasureText(text, textSize, font, maxWidth)
+	local bounds = TextService:GetTextSize(
+		tostring(text or ""),
+		textSize or 14,
+		font or CONSTANTS.DEFAULT_FONT,
+		Vector2.new(maxWidth or 1000, 10000)
+	)
+	return bounds
+end
+
+function Utils.Debounce(fn, delaySeconds)
+	local token = 0
+	return function(...)
+		token += 1
+		local current = token
+		local args = table.pack(...)
+		task.delay(delaySeconds, function()
+			if current == token then
+				fn(table.unpack(args, 1, args.n))
+			end
+		end)
+	end
+end
+
+function Utils.Throttle(fn, intervalSeconds)
+	local lastRun = 0
+	return function(...)
+		local now = os.clock()
+		if now - lastRun >= intervalSeconds then
+			lastRun = now
+			return fn(...)
+		end
+		return nil
+	end
+end
+
+function Utils.IsInputClick(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch
+end
+
+function Utils.IsInputMove(input)
+	return input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch
+end
+
+function Utils.SafeCall(fn, ...)
+	if typeof(fn) ~= "function" then
+		return true, nil
+	end
+	local ok, res = pcall(fn, ...)
+	if not ok then
+		warn("[VNOK UI Callback Error]:", res)
+	end
+	return ok, res
+end
+
+VNOK.Utils = Utils
+
+-- ============================================================================
+-- SECTION 5: THEME ENGINE (8 Built-in Palettes + Live Reactive Binding)
+-- ============================================================================
+
+local BUILTIN_THEMES = {
+	Dark = {
+		Name = "Dark",
+		Background = Color3.fromRGB(16, 17, 22),
+		Header = Color3.fromRGB(22, 24, 31),
+		Sidebar = Color3.fromRGB(19, 21, 27),
+		Surface = Color3.fromRGB(28, 30, 39),
+		SurfaceAlt = Color3.fromRGB(34, 37, 48),
+		SurfaceHover = Color3.fromRGB(42, 45, 58),
+		Input = Color3.fromRGB(21, 23, 29),
+		Accent = Color3.fromRGB(96, 134, 255),
+		AccentHover = Color3.fromRGB(118, 152, 255),
+		AccentDark = Color3.fromRGB(68, 98, 206),
+		AccentText = Color3.fromRGB(255, 255, 255),
+		Text = Color3.fromRGB(240, 242, 248),
+		SubText = Color3.fromRGB(154, 160, 178),
+		MutedText = Color3.fromRGB(110, 116, 134),
+		Stroke = Color3.fromRGB(48, 52, 66),
+		StrokeLight = Color3.fromRGB(66, 71, 88),
+		Divider = Color3.fromRGB(42, 46, 58),
+		Success = Color3.fromRGB(72, 199, 128),
+		Warning = Color3.fromRGB(242, 184, 75),
+		Error = Color3.fromRGB(235, 87, 87),
+		Info = Color3.fromRGB(86, 170, 245),
+		Shadow = Color3.fromRGB(0, 0, 0),
+	},
+
+	Midnight = {
+		Name = "Midnight",
+		Background = Color3.fromRGB(10, 12, 20),
+		Header = Color3.fromRGB(14, 17, 28),
+		Sidebar = Color3.fromRGB(12, 15, 24),
+		Surface = Color3.fromRGB(20, 24, 38),
+		SurfaceAlt = Color3.fromRGB(26, 31, 48),
+		SurfaceHover = Color3.fromRGB(33, 39, 60),
+		Input = Color3.fromRGB(13, 16, 26),
+		Accent = Color3.fromRGB(138, 112, 255),
+		AccentHover = Color3.fromRGB(160, 138, 255),
+		AccentDark = Color3.fromRGB(102, 78, 212),
+		AccentText = Color3.fromRGB(255, 255, 255),
+		Text = Color3.fromRGB(236, 238, 250),
+		SubText = Color3.fromRGB(146, 152, 180),
+		MutedText = Color3.fromRGB(98, 106, 134),
+		Stroke = Color3.fromRGB(40, 46, 70),
+		StrokeLight = Color3.fromRGB(58, 66, 98),
+		Divider = Color3.fromRGB(34, 40, 62),
+		Success = Color3.fromRGB(64, 212, 152),
+		Warning = Color3.fromRGB(248, 190, 82),
+		Error = Color3.fromRGB(242, 86, 112),
+		Info = Color3.fromRGB(96, 165, 255),
+		Shadow = Color3.fromRGB(0, 0, 0),
+	},
+
+	Slate = {
+		Name = "Slate",
+		Background = Color3.fromRGB(15, 15, 18),
+		Header = Color3.fromRGB(28, 28, 32),
+		Sidebar = Color3.fromRGB(20, 20, 24),
+		Surface = Color3.fromRGB(32, 32, 37),
+		SurfaceAlt = Color3.fromRGB(40, 40, 46),
+		SurfaceHover = Color3.fromRGB(50, 50, 58),
+		Input = Color3.fromRGB(22, 22, 26),
+		Accent = Color3.fromRGB(165, 168, 178),
+		AccentHover = Color3.fromRGB(190, 193, 202),
+		AccentDark = Color3.fromRGB(115, 118, 128),
+		AccentText = Color3.fromRGB(16, 16, 20),
+		Text = Color3.fromRGB(242, 242, 245),
+		SubText = Color3.fromRGB(162, 162, 170),
+		MutedText = Color3.fromRGB(115, 115, 122),
+		Stroke = Color3.fromRGB(58, 58, 66),
+		StrokeLight = Color3.fromRGB(80, 80, 90),
+		Divider = Color3.fromRGB(48, 48, 56),
+		Success = Color3.fromRGB(96, 215, 130),
+		Warning = Color3.fromRGB(238, 192, 92),
+		Error = Color3.fromRGB(240, 95, 95),
+		Info = Color3.fromRGB(130, 180, 238),
+		Shadow = Color3.fromRGB(0, 0, 0),
+	},
+
+	Ocean = {
+		Name = "Ocean",
+		Background = Color3.fromRGB(11, 20, 28),
+		Header = Color3.fromRGB(15, 28, 38),
+		Sidebar = Color3.fromRGB(13, 24, 33),
+		Surface = Color3.fromRGB(20, 36, 49),
+		SurfaceAlt = Color3.fromRGB(25, 44, 60),
+		SurfaceHover = Color3.fromRGB(32, 54, 74),
+		Input = Color3.fromRGB(14, 25, 35),
+		Accent = Color3.fromRGB(48, 184, 218),
+		AccentHover = Color3.fromRGB(76, 202, 232),
+		AccentDark = Color3.fromRGB(32, 136, 164),
+		AccentText = Color3.fromRGB(12, 22, 28),
+		Text = Color3.fromRGB(232, 244, 250),
+		SubText = Color3.fromRGB(142, 174, 192),
+		MutedText = Color3.fromRGB(96, 128, 146),
+		Stroke = Color3.fromRGB(36, 62, 82),
+		StrokeLight = Color3.fromRGB(52, 84, 108),
+		Divider = Color3.fromRGB(30, 52, 70),
+		Success = Color3.fromRGB(64, 206, 150),
+		Warning = Color3.fromRGB(242, 192, 76),
+		Error = Color3.fromRGB(236, 94, 98),
+		Info = Color3.fromRGB(78, 196, 246),
+		Shadow = Color3.fromRGB(0, 0, 0),
+	},
+
+	Emerald = {
+		Name = "Emerald",
+		Background = Color3.fromRGB(13, 21, 18),
+		Header = Color3.fromRGB(18, 30, 25),
+		Sidebar = Color3.fromRGB(15, 25, 21),
+		Surface = Color3.fromRGB(24, 38, 32),
+		SurfaceAlt = Color3.fromRGB(30, 47, 40),
+		SurfaceHover = Color3.fromRGB(38, 58, 49),
+		Input = Color3.fromRGB(16, 27, 23),
+		Accent = Color3.fromRGB(52, 204, 134),
+		AccentHover = Color3.fromRGB(80, 220, 156),
+		AccentDark = Color3.fromRGB(36, 152, 98),
+		AccentText = Color3.fromRGB(12, 24, 18),
+		Text = Color3.fromRGB(234, 248, 241),
+		SubText = Color3.fromRGB(146, 182, 165),
+		MutedText = Color3.fromRGB(102, 134, 118),
+		Stroke = Color3.fromRGB(40, 64, 54),
+		StrokeLight = Color3.fromRGB(56, 86, 72),
+		Divider = Color3.fromRGB(34, 54, 46),
+		Success = Color3.fromRGB(68, 220, 140),
+		Warning = Color3.fromRGB(242, 196, 80),
+		Error = Color3.fromRGB(236, 96, 96),
+		Info = Color3.fromRGB(88, 186, 236),
+		Shadow = Color3.fromRGB(0, 0, 0),
+	},
+
+	Amber = {
+		Name = "Amber",
+		Background = Color3.fromRGB(20, 18, 14),
+		Header = Color3.fromRGB(29, 25, 19),
+		Sidebar = Color3.fromRGB(24, 21, 16),
+		Surface = Color3.fromRGB(37, 32, 25),
+		SurfaceAlt = Color3.fromRGB(46, 40, 31),
+		SurfaceHover = Color3.fromRGB(58, 50, 38),
+		Input = Color3.fromRGB(25, 22, 17),
+		Accent = Color3.fromRGB(242, 174, 64),
+		AccentHover = Color3.fromRGB(250, 194, 98),
+		AccentDark = Color3.fromRGB(186, 128, 38),
+		AccentText = Color3.fromRGB(24, 18, 10),
+		Text = Color3.fromRGB(248, 244, 236),
+		SubText = Color3.fromRGB(184, 172, 152),
+		MutedText = Color3.fromRGB(134, 124, 106),
+		Stroke = Color3.fromRGB(66, 56, 42),
+		StrokeLight = Color3.fromRGB(88, 76, 58),
+		Divider = Color3.fromRGB(54, 46, 36),
+		Success = Color3.fromRGB(86, 206, 134),
+		Warning = Color3.fromRGB(248, 194, 78),
+		Error = Color3.fromRGB(238, 92, 86),
+		Info = Color3.fromRGB(108, 176, 238),
+		Shadow = Color3.fromRGB(0, 0, 0),
+	},
+
+	Crimson = {
+		Name = "Crimson",
+		Background = Color3.fromRGB(20, 14, 16),
+		Header = Color3.fromRGB(30, 20, 23),
+		Sidebar = Color3.fromRGB(24, 16, 19),
+		Surface = Color3.fromRGB(38, 26, 30),
+		SurfaceAlt = Color3.fromRGB(48, 32, 37),
+		SurfaceHover = Color3.fromRGB(59, 40, 46),
+		Input = Color3.fromRGB(25, 17, 20),
+		Accent = Color3.fromRGB(232, 78, 104),
+		AccentHover = Color3.fromRGB(244, 104, 128),
+		AccentDark = Color3.fromRGB(178, 52, 74),
+		AccentText = Color3.fromRGB(255, 255, 255),
+		Text = Color3.fromRGB(248, 238, 241),
+		SubText = Color3.fromRGB(186, 154, 164),
+		MutedText = Color3.fromRGB(136, 108, 118),
+		Stroke = Color3.fromRGB(68, 46, 52),
+		StrokeLight = Color3.fromRGB(92, 62, 70),
+		Divider = Color3.fromRGB(56, 38, 44),
+		Success = Color3.fromRGB(82, 206, 136),
+		Warning = Color3.fromRGB(244, 188, 78),
+		Error = Color3.fromRGB(244, 88, 96),
+		Info = Color3.fromRGB(106, 174, 242),
+		Shadow = Color3.fromRGB(0, 0, 0),
+	},
+
+	Light = {
+		Name = "Light",
+		Background = Color3.fromRGB(244, 246, 250),
+		Header = Color3.fromRGB(255, 255, 255),
+		Sidebar = Color3.fromRGB(236, 239, 246),
+		Surface = Color3.fromRGB(255, 255, 255),
+		SurfaceAlt = Color3.fromRGB(240, 243, 248),
+		SurfaceHover = Color3.fromRGB(230, 235, 244),
+		Input = Color3.fromRGB(246, 248, 252),
+		Accent = Color3.fromRGB(64, 108, 242),
+		AccentHover = Color3.fromRGB(84, 126, 248),
+		AccentDark = Color3.fromRGB(46, 82, 196),
+		AccentText = Color3.fromRGB(255, 255, 255),
+		Text = Color3.fromRGB(22, 26, 36),
+		SubText = Color3.fromRGB(92, 100, 118),
+		MutedText = Color3.fromRGB(132, 140, 158),
+		Stroke = Color3.fromRGB(214, 220, 232),
+		StrokeLight = Color3.fromRGB(194, 202, 218),
+		Divider = Color3.fromRGB(224, 228, 238),
+		Success = Color3.fromRGB(36, 162, 98),
+		Warning = Color3.fromRGB(214, 144, 22),
+		Error = Color3.fromRGB(214, 58, 62),
+		Info = Color3.fromRGB(42, 132, 218),
+		Shadow = Color3.fromRGB(140, 150, 175),
+	},
+}
+
+for name, palette in pairs(BUILTIN_THEMES) do
+	VNOK.RegisteredThemes[name] = palette
+end
+
+function VNOK:RegisterTheme(name, palette)
+	assert(typeof(name) == "string" and name ~= "", "Theme name must be a non-empty string")
+	assert(typeof(palette) == "table", "Theme palette must be a table")
+	local merged = Utils.MergeTables(BUILTIN_THEMES.Dark, palette)
+	merged.Name = name
+	self.RegisteredThemes[name] = merged
+	return merged
+end
+
+function VNOK:GetTheme(name)
+	if name and self.RegisteredThemes[name] then
+		return self.RegisteredThemes[name]
+	end
+	return self.RegisteredThemes[self.ActiveThemeName] or BUILTIN_THEMES.Dark
+end
+
+function VNOK:GetThemeNames()
+	local names = {}
+	for name in pairs(self.RegisteredThemes) do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	return names
+end
+
+-- Đăng ký liên kết thuộc tính giao diện để đổi màu realtime khi đổi Theme
+function VNOK:BindTheme(instance, propertyMap)
+	if not instance then
+		return instance
+	end
+	local theme = self:GetTheme()
+	for prop, colorKey in pairs(propertyMap) do
+		local color = theme[colorKey]
+		if typeof(color) == "Color3" then
+			pcall(function()
+				instance[prop] = color
+			end)
+		end
+	end
+	table.insert(self.ThemeBindings, {
+		Instance = instance,
+		Map = propertyMap,
+	})
+	return instance
+end
+
+function VNOK:ApplyTheme(name)
+	local theme = self.RegisteredThemes[name]
+	if not theme then
+		warn("[VNOK UI] Theme không tồn tại:", tostring(name))
+		return false
+	end
+	self.ActiveThemeName = name
+
+	for i = #self.ThemeBindings, 1, -1 do
+		local binding = self.ThemeBindings[i]
+		local inst = binding.Instance
+		if not inst or not inst.Parent then
+			table.remove(self.ThemeBindings, i)
+		else
+			for prop, colorKey in pairs(binding.Map) do
+				local color = theme[colorKey]
+				if typeof(color) == "Color3" then
+					if self.AnimationsEnabled then
+						pcall(function()
+							TweenService:Create(
+								inst,
+								TweenInfo.new(CONSTANTS.ANIM_NORMAL, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+								{ [prop] = color }
+							):Play()
+						end)
+					else
+						pcall(function()
+							inst[prop] = color
+						end)
+					end
+				end
+			end
+		end
+	end
+
+	for _, win in ipairs(self.Windows) do
+		win.Theme = theme
+		if win.OnThemeChanged then
+			win.OnThemeChanged:Fire(theme, name)
+		end
+	end
+	return true
+end
+
+-- ============================================================================
+-- SECTION 6: CONFIG & PROFILE MANAGER
+-- ============================================================================
+
+local ConfigManager = {}
+ConfigManager.__index = ConfigManager
+
+function ConfigManager.new(namespace)
+	local self = setmetatable({}, ConfigManager)
+	self.Namespace = namespace or "VNOK_Default"
+	self.Profiles = {}
+	self.ActiveProfile = "default"
+	self.Elements = {}
+	self.Dirty = false
+	self.OnChanged = Signal.new()
+	self.OnProfileLoaded = Signal.new()
+	self.OnProfileSaved = Signal.new()
+	return self
+end
+
+function ConfigManager:RegisterFlag(flag, elementController)
+	if not flag or flag == "" then
+		return
+	end
+	self.Elements[flag] = elementController
+	VNOK.Flags[flag] = elementController
+end
+
+function ConfigManager:UnregisterFlag(flag)
+	if not flag then
+		return
+	end
+	self.Elements[flag] = nil
+	VNOK.Flags[flag] = nil
+end
+
+function ConfigManager:GetFlagValue(flag)
+	local ctrl = self.Elements[flag]
+	if ctrl and typeof(ctrl.Get) == "function" then
+		return ctrl:Get()
+	end
+	return nil
+end
+
+function ConfigManager:SetFlagValue(flag, value)
+	local ctrl = self.Elements[flag]
+	if ctrl and typeof(ctrl.Set) == "function" then
+		ctrl:Set(value)
+		self.Dirty = true
+		self.OnChanged:Fire(flag, value)
+		return true
+	end
+	return false
+end
+
+function ConfigManager:SerializeValue(value)
+	local t = typeof(value)
+	if t == "Color3" then
+		return { __type = "Color3", value = Utils.ColorToTable(value) }
+	elseif t == "EnumItem" then
+		return { __type = "EnumItem", value = value.Name }
+	elseif t == "Vector2" then
+		return { __type = "Vector2", value = { X = value.X, Y = value.Y } }
+	elseif t == "table" then
+		local out = {}
+		for k, v in pairs(value) do
+			out[k] = self:SerializeValue(v)
+		end
+		return out
+	elseif t == "boolean" or t == "number" or t == "string" then
+		return value
+	end
+	return nil
+end
+
+function ConfigManager:DeserializeValue(raw)
+	if typeof(raw) == "table" then
+		if raw.__type == "Color3" then
+			return Utils.TableToColor(raw.value)
+		elseif raw.__type == "EnumItem" then
+			return Utils.ParseEnumKey(raw.value)
+		elseif raw.__type == "Vector2" and typeof(raw.value) == "table" then
+			return Vector2.new(tonumber(raw.value.X) or 0, tonumber(raw.value.Y) or 0)
+		end
+		local out = {}
+		for k, v in pairs(raw) do
+			out[k] = self:DeserializeValue(v)
+		end
+		return out
+	end
+	return raw
+end
+
+function ConfigManager:Snapshot()
+	local data = {
+		__meta = {
+			namespace = self.Namespace,
+			schemaVersion = CONSTANTS.CONFIG_SCHEMA_VERSION,
+			theme = VNOK.ActiveThemeName,
+			scale = VNOK.GlobalScale,
+			timestamp = os.time(),
+		},
+		flags = {},
+	}
+	for flag, ctrl in pairs(self.Elements) do
+		if typeof(ctrl.Get) == "function" then
+			local ok, val = pcall(ctrl.Get, ctrl)
+			if ok then
+				data.flags[flag] = self:SerializeValue(val)
+			end
+		end
+	end
+	return data
+end
+
+function ConfigManager:ApplySnapshot(data)
+	if typeof(data) ~= "table" then
+		return false, "Dữ liệu cấu hình không hợp lệ"
+	end
+	if data.__meta then
+		if data.__meta.theme and VNOK.RegisteredThemes[data.__meta.theme] then
+			VNOK:ApplyTheme(data.__meta.theme)
+		end
+		if typeof(data.__meta.scale) == "number" then
+			VNOK:SetScale(data.__meta.scale)
+		end
+	end
+	local flags = data.flags or data
+	local applied = 0
+	for flag, rawValue in pairs(flags) do
+		local ctrl = self.Elements[flag]
+		if ctrl and typeof(ctrl.Set) == "function" then
+			local val = self:DeserializeValue(rawValue)
+			local ok = pcall(ctrl.Set, ctrl, val)
+			if ok then
+				applied += 1
+			end
+		end
+	end
+	self.Dirty = false
+	self.OnProfileLoaded:Fire(self.ActiveProfile, applied)
+	return true, applied
+end
+
+function ConfigManager:ExportJSON()
+	local ok, encoded = pcall(function()
+		return HttpService:JSONEncode(self:Snapshot())
+	end)
+	if ok then
+		return encoded
+	end
+	return nil, "Không thể mã hóa JSON"
+end
+
+function ConfigManager:ImportJSON(jsonString)
+	if typeof(jsonString) ~= "string" or Utils.Trim(jsonString) == "" then
+		return false, "Chuỗi JSON trống"
+	end
+	local ok, decoded = pcall(function()
+		return HttpService:JSONDecode(jsonString)
+	end)
+	if not ok or typeof(decoded) ~= "table" then
+		return false, "Chuỗi JSON không hợp lệ"
+	end
+	return self:ApplySnapshot(decoded)
+end
+
+function ConfigManager:SaveProfile(profileName)
+	profileName = Utils.Trim(profileName or self.ActiveProfile)
+	if profileName == "" then
+		profileName = "default"
+	end
+	self.Profiles[profileName] = self:Snapshot()
+	self.ActiveProfile = profileName
+	self.Dirty = false
+	self.OnProfileSaved:Fire(profileName)
+	return true
+end
+
+function ConfigManager:LoadProfile(profileName)
+	local snap = self.Profiles[profileName]
+	if not snap then
+		return false, "Không tìm thấy profile: " .. tostring(profileName)
+	end
+	self.ActiveProfile = profileName
+	return self:ApplySnapshot(snap)
+end
+
+function ConfigManager:DeleteProfile(profileName)
+	if not self.Profiles[profileName] then
+		return false
+	end
+	self.Profiles[profileName] = nil
+	if self.ActiveProfile == profileName then
+		self.ActiveProfile = "default"
+	end
+	return true
+end
+
+function ConfigManager:ListProfiles()
+	local list = {}
+	for name in pairs(self.Profiles) do
+		table.insert(list, name)
+	end
+	table.sort(list)
+	return list
+end
+
+function ConfigManager:ResetAllDefaults()
+	for _, ctrl in pairs(self.Elements) do
+		if typeof(ctrl.Reset) == "function" then
+			pcall(ctrl.Reset, ctrl)
+		end
+	end
+	self.Dirty = true
+end
+
+VNOK.ConfigManager = ConfigManager
+
+
+-- ============================================================================
+-- SECTION 7: INSTANCE & LAYOUT BUILDER HELPERS
+-- ============================================================================
+
+local UI = {}
+
+function UI.Create(className, parent, props)
+	local inst = Instance.new(className)
+	local postProps = {}
+	if props then
+		for k, v in pairs(props) do
+			if k == "Parent" then
+				postProps.Parent = v
+			else
+				inst[k] = v
+			end
+		end
+	end
+	if parent ~= nil then
+		inst.Parent = parent
+	elseif postProps.Parent ~= nil then
+		inst.Parent = postProps.Parent
+	end
+	return inst
+end
+
+function UI.Corner(parent, radius)
+	return UI.Create("UICorner", parent, {
+		CornerRadius = UDim.new(0, radius or CONSTANTS.CORNER_RADIUS_SM),
+	})
+end
+
+function UI.Stroke(parent, color, thickness, transparency, mode)
+	local stroke = UI.Create("UIStroke", parent, {
+		Color = color or VNOK:GetTheme().Stroke,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0,
+		ApplyStrokeMode = mode or Enum.ApplyStrokeMode.Border,
+	})
+	return stroke
+end
+
+function UI.ThemedStroke(parent, colorKey, thickness, transparency)
+	local stroke = UI.Stroke(parent, VNOK:GetTheme()[colorKey or "Stroke"], thickness, transparency)
+	VNOK:BindTheme(stroke, { Color = colorKey or "Stroke" })
+	return stroke
+end
+
+function UI.Padding(parent, top, right, bottom, left)
+	if right == nil then
+		right = top
+		bottom = top
+		left = top
+	elseif bottom == nil then
+		bottom = top
+		left = right
+	end
+	return UI.Create("UIPadding", parent, {
+		PaddingTop = UDim.new(0, top or 0),
+		PaddingRight = UDim.new(0, right or 0),
+		PaddingBottom = UDim.new(0, bottom or 0),
+		PaddingLeft = UDim.new(0, left or 0),
+	})
+end
+
+function UI.List(parent, padding, direction, hAlign, vAlign)
+	return UI.Create("UIListLayout", parent, {
+		Padding = UDim.new(0, padding or 6),
+		FillDirection = direction or Enum.FillDirection.Vertical,
+		HorizontalAlignment = hAlign or Enum.HorizontalAlignment.Left,
+		VerticalAlignment = vAlign or Enum.VerticalAlignment.Top,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+end
+
+function UI.Grid(parent, cellSize, cellPadding)
+	return UI.Create("UIGridLayout", parent, {
+		CellSize = cellSize or UDim2.fromOffset(100, 32),
+		CellPadding = cellPadding or UDim2.fromOffset(6, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+end
+
+function UI.Gradient(parent, colorStart, colorEnd, rotation)
+	return UI.Create("UIGradient", parent, {
+		Color = ColorSequence.new(colorStart, colorEnd),
+		Rotation = rotation or 90,
+	})
+end
+
+function UI.AspectRatio(parent, ratio)
+	return UI.Create("UIAspectRatioConstraint", parent, {
+		AspectRatio = ratio or 1,
+	})
+end
+
+function UI.SizeConstraint(parent, minSize, maxSize)
+	return UI.Create("UISizeConstraint", parent, {
+		MinSize = minSize or Vector2.new(0, 0),
+		MaxSize = maxSize or Vector2.new(math.huge, math.huge),
+	})
+end
+
+function UI.Shadow(parent, transparency)
+	local shadow = UI.Create("Frame", parent, {
+		Name = "DropShadow",
+		Size = UDim2.new(1, 14, 1, 14),
+		Position = UDim2.new(0, -7, 0, -5),
+		BackgroundColor3 = VNOK:GetTheme().Shadow,
+		BackgroundTransparency = transparency or 0.78,
+		BorderSizePixel = 0,
+		ZIndex = math.max(0, (parent.ZIndex or 1) - 1),
+	})
+	UI.Corner(shadow, CONSTANTS.CORNER_RADIUS_LG + 4)
+	VNOK:BindTheme(shadow, { BackgroundColor3 = "Shadow" })
+	return shadow
+end
+
+function UI.Ripple(button, color)
+	if not VNOK.AnimationsEnabled then
+		return
+	end
+	button.ClipsDescendants = true
+	button.InputBegan:Connect(function(input)
+		if not Utils.IsInputClick(input) then
+			return
+		end
+		local absPos = button.AbsolutePosition
+		local absSize = button.AbsoluteSize
+		local relX = input.Position.X - absPos.X
+		local relY = input.Position.Y - absPos.Y
+		local maxDim = math.max(absSize.X, absSize.Y) * 2.2
+
+		local circle = UI.Create("Frame", button, {
+			Name = "Ripple",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(relX, relY),
+			Size = UDim2.fromOffset(0, 0),
+			BackgroundColor3 = color or Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 0.78,
+			BorderSizePixel = 0,
+			ZIndex = (button.ZIndex or 1) + 2,
+		})
+		UI.Corner(circle, 999)
+
+		local tw = TweenService:Create(
+			circle,
+			TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Size = UDim2.fromOffset(maxDim, maxDim),
+				BackgroundTransparency = 1,
+			}
+		)
+		tw:Play()
+		tw.Completed:Connect(function()
+			if circle and circle.Parent then
+				circle:Destroy()
+			end
+		end)
+	end)
+end
+
+-- ============================================================================
+-- SECTION 8: ANIMATION & TWEEN PRESETS
+-- ============================================================================
+
+local Anim = {}
+
+function Anim.Tween(instance, duration, props, style, direction)
+	if not instance then
+		return nil
+	end
+	if not VNOK.AnimationsEnabled or (duration or 0) <= 0 then
+		for k, v in pairs(props) do
+			pcall(function()
+				instance[k] = v
+			end)
+		end
+		return nil
+	end
+	local info = TweenInfo.new(
+		duration or CONSTANTS.ANIM_NORMAL,
+		style or Enum.EasingStyle.Quad,
+		direction or Enum.EasingDirection.Out
+	)
+	local tw = TweenService:Create(instance, info, props)
+	tw:Play()
+	return tw
+end
+
+function Anim.Spring(instance, duration, props)
+	return Anim.Tween(instance, duration or CONSTANTS.ANIM_SPRING, props, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+end
+
+function Anim.FadeIn(frame, duration)
+	if not frame then
+		return
+	end
+	frame.Visible = true
+	if frame:IsA("CanvasGroup") then
+		frame.GroupTransparency = 1
+		Anim.Tween(frame, duration or CONSTANTS.ANIM_NORMAL, { GroupTransparency = 0 })
+	elseif frame:IsA("GuiObject") then
+		local target = frame:GetAttribute("TargetBgTransparency")
+		if target == nil then
+			target = frame.BackgroundTransparency
+			frame:SetAttribute("TargetBgTransparency", target)
+		end
+		frame.BackgroundTransparency = 1
+		Anim.Tween(frame, duration or CONSTANTS.ANIM_NORMAL, { BackgroundTransparency = target })
+	end
+end
+
+function Anim.FadeOut(frame, duration, onComplete)
+	if not frame then
+		return
+	end
+	local dur = duration or CONSTANTS.ANIM_FAST
+	local tw
+	if frame:IsA("CanvasGroup") then
+		tw = Anim.Tween(frame, dur, { GroupTransparency = 1 })
+	elseif frame:IsA("GuiObject") then
+		tw = Anim.Tween(frame, dur, { BackgroundTransparency = 1 })
+	end
+	if tw then
+		tw.Completed:Connect(function()
+			frame.Visible = false
+			if typeof(onComplete) == "function" then
+				onComplete()
+			end
+		end)
+	else
+		frame.Visible = false
+		if typeof(onComplete) == "function" then
+			onComplete()
+		end
+	end
+end
+
+function Anim.Shake(guiObject, intensity, duration)
+	if not guiObject or not VNOK.AnimationsEnabled then
+		return
+	end
+	intensity = intensity or 6
+	duration = duration or 0.28
+	local origin = guiObject.Position
+	local steps = 6
+	local stepTime = duration / steps
+	task.spawn(function()
+		for i = 1, steps do
+			local sign = (i % 2 == 0) and 1 or -1
+			local factor = 1 - (i - 1) / steps
+			local offset = math.floor(sign * intensity * factor)
+			local target = UDim2.new(origin.X.Scale, origin.X.Offset + offset, origin.Y.Scale, origin.Y.Offset)
+			Anim.Tween(guiObject, stepTime, { Position = target }, Enum.EasingStyle.Sine)
+			task.wait(stepTime)
+		end
+		guiObject.Position = origin
+	end)
+end
+
+function Anim.Pulse(guiObject, scaleFactor)
+	if not guiObject or not VNOK.AnimationsEnabled then
+		return
+	end
+	local uiScale = guiObject:FindFirstChildOfClass("UIScale")
+	if not uiScale then
+		uiScale = UI.Create("UIScale", guiObject, { Scale = 1 })
+	end
+	local target = scaleFactor or 1.04
+	local up = Anim.Tween(uiScale, 0.08, { Scale = target }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	if up then
+		up.Completed:Connect(function()
+			Anim.Tween(uiScale, 0.14, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		end)
+	end
+end
+
+function Anim.AttachHover(button, normalKey, hoverKey)
+	normalKey = normalKey or "Surface"
+	hoverKey = hoverKey or "SurfaceHover"
+	button.MouseEnter:Connect(function()
+		Anim.Tween(button, CONSTANTS.ANIM_FAST, {
+			BackgroundColor3 = VNOK:GetTheme()[hoverKey],
+		})
+	end)
+	button.MouseLeave:Connect(function()
+		Anim.Tween(button, CONSTANTS.ANIM_FAST, {
+			BackgroundColor3 = VNOK:GetTheme()[normalKey],
+		})
+	end)
+end
+
+VNOK.Anim = Anim
+VNOK.UI = UI
+
+-- ============================================================================
+-- SECTION 9: DRAG, RESIZE & VIEWPORT CLAMP ENGINE
+-- ============================================================================
+
+local WindowBehavior = {}
+
+function WindowBehavior.ClampToViewport(frame)
+	local cam = workspace.CurrentCamera
+	if not cam or not frame then
+		return
+	end
+	local vp = cam.ViewportSize
+	local size = frame.AbsoluteSize
+	local pos = frame.AbsolutePosition
+	local margin = 8
+
+	local minX = margin
+	local maxX = math.max(margin, vp.X - size.X - margin)
+	local minY = margin
+	local maxY = math.max(margin, vp.Y - size.Y - margin)
+
+	local clampedX = Utils.Clamp(pos.X, minX, maxX)
+	local clampedY = Utils.Clamp(pos.Y, minY, maxY)
+
+	if clampedX ~= pos.X or clampedY ~= pos.Y then
+		frame.Position = UDim2.fromOffset(clampedX, clampedY)
+	end
+end
+
+function WindowBehavior.MakeDraggable(handle, target, options)
+	options = options or {}
+	local clamp = options.Clamp ~= false
+	local janitor = options.Janitor
+	local onDragEnd = options.OnDragEnd
+
+	local dragging = false
+	local dragStart = nil
+	local startPos = nil
+
+	local function onInputBegan(input)
+		if not Utils.IsInputClick(input) then
+			return
+		end
+		if options.CanDrag and not options.CanDrag() then
+			return
+		end
+		dragging = true
+		dragStart = input.Position
+		startPos = target.Position
+	end
+
+	local function onInputChanged(input)
+		if not dragging or not Utils.IsInputMove(input) then
+			return
+		end
+		local delta = input.Position - dragStart
+		local nextPos = UDim2.new(
+			startPos.X.Scale, startPos.X.Offset + delta.X,
+			startPos.Y.Scale, startPos.Y.Offset + delta.Y
+		)
+		target.Position = nextPos
+		if clamp then
+			WindowBehavior.ClampToViewport(target)
+		end
+	end
+
+	local function onInputEnded(input)
+		if dragging and Utils.IsInputClick(input) then
+			dragging = false
+			if typeof(onDragEnd) == "function" then
+				onDragEnd(target.Position)
+			end
+		end
+	end
+
+	if janitor then
+		janitor:Connect(handle.InputBegan, onInputBegan)
+		janitor:Connect(UserInputService.InputChanged, onInputChanged)
+		janitor:Connect(UserInputService.InputEnded, onInputEnded)
+	else
+		handle.InputBegan:Connect(onInputBegan)
+		UserInputService.InputChanged:Connect(onInputChanged)
+		UserInputService.InputEnded:Connect(onInputEnded)
+	end
+end
+
+function WindowBehavior.MakeResizable(handle, target, options)
+	options = options or {}
+	local minW = options.MinWidth or CONSTANTS.MIN_WINDOW_WIDTH
+	local minH = options.MinHeight or CONSTANTS.MIN_WINDOW_HEIGHT
+	local maxW = options.MaxWidth or CONSTANTS.MAX_WINDOW_WIDTH
+	local maxH = options.MaxHeight or CONSTANTS.MAX_WINDOW_HEIGHT
+	local janitor = options.Janitor
+
+	local resizing = false
+	local startInput = nil
+	local startSize = nil
+
+	local function onInputBegan(input)
+		if not Utils.IsInputClick(input) then
+			return
+		end
+		if options.CanResize and not options.CanResize() then
+			return
+		end
+		resizing = true
+		startInput = input.Position
+		startSize = target.AbsoluteSize
+	end
+
+	local function onInputChanged(input)
+		if not resizing or not Utils.IsInputMove(input) then
+			return
+		end
+		local delta = input.Position - startInput
+		local newW = Utils.Clamp(startSize.X + delta.X, minW, maxW)
+		local newH = Utils.Clamp(startSize.Y + delta.Y, minH, maxH)
+		target.Size = UDim2.fromOffset(newW, newH)
+		if typeof(options.OnResize) == "function" then
+			options.OnResize(newW, newH)
+		end
+	end
+
+	local function onInputEnded(input)
+		if resizing and Utils.IsInputClick(input) then
+			resizing = false
+		end
+	end
+
+	if janitor then
+		janitor:Connect(handle.InputBegan, onInputBegan)
+		janitor:Connect(UserInputService.InputChanged, onInputChanged)
+		janitor:Connect(UserInputService.InputEnded, onInputEnded)
+	else
+		handle.InputBegan:Connect(onInputBegan)
+		UserInputService.InputChanged:Connect(onInputChanged)
+		UserInputService.InputEnded:Connect(onInputEnded)
+	end
+end
+
+-- ============================================================================
+-- SECTION 10: TOOLTIP SYSTEM
+-- ============================================================================
+
+local TooltipManager = {}
+TooltipManager.__index = TooltipManager
+
+function TooltipManager.new(screenGui)
+	local self = setmetatable({}, TooltipManager)
+	self.ScreenGui = screenGui
+	self.HoverToken = 0
+	self.ActiveTarget = nil
+
+	local box = UI.Create("Frame", screenGui, {
+		Name = "VNOK_Tooltip",
+		Size = UDim2.fromOffset(180, 32),
+		BackgroundColor3 = VNOK:GetTheme().Background,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = CONSTANTS.Z_TOOLTIP,
+	})
+	UI.Corner(box, CONSTANTS.CORNER_RADIUS_SM)
+	UI.ThemedStroke(box, "StrokeLight", 1)
+	UI.Padding(box, 6, 10, 6, 10)
+	VNOK:BindTheme(box, { BackgroundColor3 = "Background" })
+
+	local label = UI.Create("TextLabel", box, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		TextColor3 = VNOK:GetTheme().Text,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = CONSTANTS.Z_TOOLTIP + 1,
+	})
+	VNOK:BindTheme(label, { TextColor3 = "Text" })
+
+	self.Box = box
+	self.Label = label
+
+	UserInputService.InputChanged:Connect(function(input)
+		if self.Box.Visible and Utils.IsInputMove(input) then
+			self:PositionAt(input.Position)
+		end
+	end)
+
+	return self
+end
+
+function TooltipManager:PositionAt(screenPos)
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local size = self.Box.AbsoluteSize
+
+	local x = screenPos.X + 14
+	local y = screenPos.Y + 18
+
+	if x + size.X + 8 > vp.X then
+		x = screenPos.X - size.X - 10
+	end
+	if y + size.Y + 8 > vp.Y then
+		y = screenPos.Y - size.Y - 10
+	end
+
+	self.Box.Position = UDim2.fromOffset(math.max(6, x), math.max(6, y))
+end
+
+function TooltipManager:Show(text)
+	if not VNOK.TooltipsEnabled or Utils.Trim(text or "") == "" then
+		return
+	end
+	local bounds = Utils.MeasureText(text, 12, CONSTANTS.DEFAULT_FONT, 240)
+	self.Label.Text = text
+	self.Box.Size = UDim2.fromOffset(math.clamp(bounds.X + 24, 80, 260), bounds.Y + 14)
+	self:PositionAt(UserInputService:GetMouseLocation())
+	self.Box.Visible = true
+end
+
+function TooltipManager:Hide()
+	self.HoverToken += 1
+	self.ActiveTarget = nil
+	self.Box.Visible = false
+end
+
+function TooltipManager:Attach(guiObject, text)
+	if not guiObject or Utils.Trim(text or "") == "" then
+		return
+	end
+	guiObject.MouseEnter:Connect(function()
+		self.HoverToken += 1
+		local token = self.HoverToken
+		self.ActiveTarget = guiObject
+		task.delay(CONSTANTS.TOOLTIP_DELAY, function()
+			if token == self.HoverToken and self.ActiveTarget == guiObject then
+				self:Show(text)
+			end
+		end)
+	end)
+	guiObject.MouseLeave:Connect(function()
+		if self.ActiveTarget == guiObject then
+			self:Hide()
+		end
+	end)
+end
+
+-- ============================================================================
+-- SECTION 11: TOAST & NOTIFICATION SYSTEM
+-- ============================================================================
+
+local NotificationManager = {}
+NotificationManager.__index = NotificationManager
+
+local NOTIFICATION_POSITIONS = {
+	BottomRight = {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -18, 1, -18),
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+	},
+	BottomLeft = {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 18, 1, -18),
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		HorizontalAlignment = Enum.HorizontalAlignment.Left,
+	},
+	TopRight = {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -18, 0, 18),
+		VerticalAlignment = Enum.VerticalAlignment.Top,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+	},
+	TopLeft = {
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.new(0, 18, 0, 18),
+		VerticalAlignment = Enum.VerticalAlignment.Top,
+		HorizontalAlignment = Enum.HorizontalAlignment.Left,
+	},
+}
+
+function NotificationManager.new(screenGui)
+	local self = setmetatable({}, NotificationManager)
+	self.ScreenGui = screenGui
+	self.ActiveToasts = {}
+
+	local holder = UI.Create("Frame", screenGui, {
+		Name = "VNOK_Notifications",
+		Size = UDim2.fromOffset(310, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_TOAST,
+	})
+	local layout = UI.List(holder, 8)
+	self.Holder = holder
+	self.Layout = layout
+	self:SetPosition(VNOK.NotificationPosition)
+
+	return self
+end
+
+function NotificationManager:SetPosition(positionName)
+	local preset = NOTIFICATION_POSITIONS[positionName] or NOTIFICATION_POSITIONS.BottomRight
+	self.Holder.AnchorPoint = preset.AnchorPoint
+	self.Holder.Position = preset.Position
+	self.Layout.VerticalAlignment = preset.VerticalAlignment
+	self.Layout.HorizontalAlignment = preset.HorizontalAlignment
+end
+
+function NotificationManager:DismissOldest()
+	if #self.ActiveToasts > 0 then
+		local first = self.ActiveToasts[1]
+		if first and first.Dismiss then
+			first.Dismiss()
+		end
+	end
+end
+
+function NotificationManager:Push(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local title = config.Title or "Thông báo"
+	local content = config.Content or ""
+	local duration = config.Duration or 3.5
+	local kind = config.Type or "Info" -- "Info" | "Success" | "Warning" | "Error"
+	local actions = config.Actions
+
+	while #self.ActiveToasts >= VNOK.MaxNotifications do
+		self:DismissOldest()
+	end
+
+	local accentKey = "Info"
+	local badgeText = ICONS.Info
+	if kind == "Success" then
+		accentKey = "Success"
+		badgeText = ICONS.Success
+	elseif kind == "Warning" then
+		accentKey = "Warning"
+		badgeText = ICONS.Warning
+	elseif kind == "Error" then
+		accentKey = "Error"
+		badgeText = ICONS.Error
+	end
+
+	local toast = UI.Create("Frame", self.Holder, {
+		Name = "Toast",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = theme.Background,
+		ClipsDescendants = true,
+		ZIndex = CONSTANTS.Z_TOAST,
+	})
+	UI.Corner(toast, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(toast, "StrokeLight", 1)
+	VNOK:BindTheme(toast, { BackgroundColor3 = "Background" })
+
+	local accentStrip = UI.Create("Frame", toast, {
+		Size = UDim2.new(0, 4, 1, 0),
+		BackgroundColor3 = theme[accentKey],
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_TOAST + 1,
+	})
+	VNOK:BindTheme(accentStrip, { BackgroundColor3 = accentKey })
+
+	local body = UI.Create("Frame", toast, {
+		Size = UDim2.new(1, -12, 0, 0),
+		Position = UDim2.fromOffset(12, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_TOAST + 1,
+	})
+	UI.Padding(body, 10, 12, 12, 2)
+	UI.List(body, 4)
+
+	local topRow = UI.Create("Frame", body, {
+		Size = UDim2.new(1, 0, 0, 20),
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		ZIndex = CONSTANTS.Z_TOAST + 1,
+	})
+
+	local badge = UI.Create("TextLabel", topRow, {
+		Size = UDim2.fromOffset(18, 18),
+		Position = UDim2.fromOffset(0, 1),
+		BackgroundColor3 = theme[accentKey],
+		Text = badgeText,
+		TextColor3 = Utils.GetContrastText(theme[accentKey]),
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_TOAST + 2,
+	})
+	UI.Corner(badge, 9)
+
+	local titleLabel = UI.Create("TextLabel", topRow, {
+		Size = UDim2.new(1, -48, 1, 0),
+		Position = UDim2.fromOffset(25, 0),
+		BackgroundTransparency = 1,
+		Text = title,
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_TOAST + 2,
+	})
+	VNOK:BindTheme(titleLabel, { TextColor3 = "Text" })
+
+	local closeBtn = UI.Create("TextButton", topRow, {
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.new(1, -20, 0, 0),
+		BackgroundTransparency = 1,
+		Text = ICONS.Close,
+		TextColor3 = theme.SubText,
+		TextSize = 15,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_TOAST + 2,
+	})
+	VNOK:BindTheme(closeBtn, { TextColor3 = "SubText" })
+
+	if content ~= "" then
+		local desc = UI.Create("TextLabel", body, {
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Text = content,
+			TextColor3 = theme.SubText,
+			TextSize = 12,
+			Font = CONSTANTS.DEFAULT_FONT,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			LayoutOrder = 2,
+			ZIndex = CONSTANTS.Z_TOAST + 2,
+		})
+		VNOK:BindTheme(desc, { TextColor3 = "SubText" })
+	end
+
+	local dismissed = false
+	local paused = false
+	local entry = {}
+
+	local function dismiss()
+		if dismissed then
+			return
+		end
+		dismissed = true
+		for i = #self.ActiveToasts, 1, -1 do
+			if self.ActiveToasts[i] == entry then
+				table.remove(self.ActiveToasts, i)
+				break
+			end
+		end
+		Anim.FadeOut(toast, 0.18, function()
+			if toast and toast.Parent then
+				toast:Destroy()
+			end
+		end)
+	end
+	entry.Dismiss = dismiss
+
+	if typeof(actions) == "table" and #actions > 0 then
+		local actionRow = UI.Create("Frame", body, {
+			Size = UDim2.new(1, 0, 0, 26),
+			BackgroundTransparency = 1,
+			LayoutOrder = 3,
+			ZIndex = CONSTANTS.Z_TOAST + 2,
+		})
+		UI.List(actionRow, 6, Enum.FillDirection.Horizontal)
+		for _, act in ipairs(actions) do
+			local btn = UI.Create("TextButton", actionRow, {
+				Size = UDim2.fromOffset(0, 24),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundColor3 = theme.SurfaceAlt,
+				Text = act.Name or "Action",
+				TextColor3 = theme.Text,
+				TextSize = 11,
+				Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+				ZIndex = CONSTANTS.Z_TOAST + 3,
+			})
+			UI.Padding(btn, 0, 10, 0, 10)
+			UI.Corner(btn, CONSTANTS.CORNER_RADIUS_XS)
+			VNOK:BindTheme(btn, { BackgroundColor3 = "SurfaceAlt", TextColor3 = "Text" })
+			btn.MouseButton1Click:Connect(function()
+				Utils.SafeCall(act.Callback)
+				if act.DismissOnClick ~= false then
+					dismiss()
+				end
+			end)
+		end
+	end
+
+	local progressBg = UI.Create("Frame", toast, {
+		Size = UDim2.new(1, 0, 0, 3),
+		Position = UDim2.new(0, 0, 1, -3),
+		BackgroundColor3 = theme.Surface,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_TOAST + 2,
+	})
+	VNOK:BindTheme(progressBg, { BackgroundColor3 = "Surface" })
+
+	local progressFill = UI.Create("Frame", progressBg, {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = theme[accentKey],
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_TOAST + 3,
+	})
+	VNOK:BindTheme(progressFill, { BackgroundColor3 = accentKey })
+
+	closeBtn.MouseButton1Click:Connect(dismiss)
+	toast.MouseEnter:Connect(function()
+		paused = true
+	end)
+	toast.MouseLeave:Connect(function()
+		paused = false
+	end)
+
+	table.insert(self.ActiveToasts, entry)
+	Anim.FadeIn(toast, 0.2)
+
+	if duration > 0 then
+		task.spawn(function()
+			local remaining = duration
+			while remaining > 0 and not dismissed do
+				local dt = RunService.Heartbeat:Wait()
+				if not paused then
+					remaining = math.max(0, remaining - dt)
+					local ratio = remaining / duration
+					progressFill.Size = UDim2.new(ratio, 0, 1, 0)
+				end
+			end
+			dismiss()
+		end)
+	end
+
+	return entry
+end
+
+-- ============================================================================
+-- SECTION 12: MODAL / DIALOG SYSTEM
+-- ============================================================================
+
+local ModalManager = {}
+ModalManager.__index = ModalManager
+
+function ModalManager.new(screenGui)
+	local self = setmetatable({}, ModalManager)
+	self.ScreenGui = screenGui
+	self.Current = nil
+	return self
+end
+
+function ModalManager:CloseCurrent()
+	if self.Current then
+		local overlay = self.Current
+		self.Current = nil
+		Anim.FadeOut(overlay, 0.14, function()
+			if overlay and overlay.Parent then
+				overlay:Destroy()
+			end
+		end)
+	end
+end
+
+function ModalManager:Open(config)
+	config = config or {}
+	self:CloseCurrent()
+	local theme = VNOK:GetTheme()
+
+	local overlay = UI.Create("Frame", self.ScreenGui, {
+		Name = "VNOK_ModalOverlay",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0.5,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_MODAL,
+	})
+	self.Current = overlay
+
+	local card = UI.Create("Frame", overlay, {
+		Name = "ModalCard",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(config.Width or 380, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = theme.Background,
+		ZIndex = CONSTANTS.Z_MODAL + 1,
+	})
+	UI.Corner(card, CONSTANTS.CORNER_RADIUS_LG)
+	UI.ThemedStroke(card, "StrokeLight", 1)
+	UI.Padding(card, 18, 20, 18, 20)
+	UI.List(card, 12)
+	VNOK:BindTheme(card, { BackgroundColor3 = "Background" })
+
+	local title = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, 0, 0, 22),
+		BackgroundTransparency = 1,
+		Text = config.Title or "Xác nhận",
+		TextColor3 = theme.Text,
+		TextSize = 16,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 1,
+		ZIndex = CONSTANTS.Z_MODAL + 2,
+	})
+	VNOK:BindTheme(title, { TextColor3 = "Text" })
+
+	if config.Content and config.Content ~= "" then
+		local desc = UI.Create("TextLabel", card, {
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Text = config.Content,
+			TextColor3 = theme.SubText,
+			TextSize = 13,
+			Font = CONSTANTS.DEFAULT_FONT,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			LayoutOrder = 2,
+			ZIndex = CONSTANTS.Z_MODAL + 2,
+		})
+		VNOK:BindTheme(desc, { TextColor3 = "SubText" })
+	end
+
+	local promptBox = nil
+	if config.ShowInput then
+		promptBox = UI.Create("TextBox", card, {
+			Size = UDim2.new(1, 0, 0, 36),
+			BackgroundColor3 = theme.Input,
+			TextColor3 = theme.Text,
+			PlaceholderText = config.Placeholder or "Nhập nội dung...",
+			PlaceholderColor3 = theme.MutedText,
+			Text = config.DefaultText or "",
+			TextSize = 13,
+			Font = CONSTANTS.DEFAULT_FONT,
+			ClearTextOnFocus = false,
+			LayoutOrder = 3,
+			ZIndex = CONSTANTS.Z_MODAL + 2,
+		})
+		UI.Corner(promptBox, CONSTANTS.CORNER_RADIUS_SM)
+		UI.ThemedStroke(promptBox, "Stroke", 1)
+		UI.Padding(promptBox, 0, 10, 0, 10)
+		VNOK:BindTheme(promptBox, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+	end
+
+	if typeof(config.BuildCustom) == "function" then
+		local customFrame = UI.Create("Frame", card, {
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			LayoutOrder = 4,
+			ZIndex = CONSTANTS.Z_MODAL + 2,
+		})
+		config.BuildCustom(customFrame)
+	end
+
+	local btnRow = UI.Create("Frame", card, {
+		Size = UDim2.new(1, 0, 0, 34),
+		BackgroundTransparency = 1,
+		LayoutOrder = 5,
+		ZIndex = CONSTANTS.Z_MODAL + 2,
+	})
+	UI.List(btnRow, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center)
+
+	local buttons = config.Buttons or {
+		{ Name = "Đóng", Variant = "Primary" },
+	}
+	for i, b in ipairs(buttons) do
+		local isPrimary = b.Variant == "Primary"
+		local isDanger = b.Variant == "Danger"
+		local bgKey = isDanger and "Error" or (isPrimary and "Accent" or "SurfaceAlt")
+		local fgColor = (isPrimary or isDanger) and Color3.fromRGB(255, 255, 255) or theme.Text
+
+		local btn = UI.Create("TextButton", btnRow, {
+			Size = UDim2.fromOffset(0, 32),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = theme[bgKey],
+			Text = b.Name or "OK",
+			TextColor3 = fgColor,
+			TextSize = 13,
+			Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+			LayoutOrder = i,
+			ZIndex = CONSTANTS.Z_MODAL + 3,
+		})
+		UI.Corner(btn, CONSTANTS.CORNER_RADIUS_SM)
+		UI.Padding(btn, 0, 16, 0, 16)
+		if not isPrimary and not isDanger then
+			UI.ThemedStroke(btn, "Stroke", 1)
+			VNOK:BindTheme(btn, { BackgroundColor3 = "SurfaceAlt", TextColor3 = "Text" })
+		end
+		UI.Ripple(btn)
+
+		btn.MouseButton1Click:Connect(function()
+			local inputVal = promptBox and promptBox.Text or nil
+			local shouldClose = b.CloseOnClick ~= false
+			if shouldClose then
+				self:CloseCurrent()
+			end
+			Utils.SafeCall(b.Callback, inputVal)
+		end)
+	end
+
+	Anim.Spring(card, 0.25, { Size = UDim2.fromOffset(config.Width or 380, card.AbsoluteSize.Y) })
+	return overlay
+end
+
+function ModalManager:Alert(title, content, okText)
+	return self:Open({
+		Title = title,
+		Content = content,
+		Buttons = {
+			{ Name = okText or "Đã hiểu", Variant = "Primary" },
+		},
+	})
+end
+
+function ModalManager:Confirm(title, content, onConfirm, onCancel, danger)
+	return self:Open({
+		Title = title,
+		Content = content,
+		Buttons = {
+			{ Name = "Hủy", Callback = onCancel },
+			{ Name = "Xác nhận", Variant = danger and "Danger" or "Primary", Callback = onConfirm },
+		},
+	})
+end
+
+function ModalManager:Prompt(title, content, placeholder, defaultText, onSubmit)
+	return self:Open({
+		Title = title,
+		Content = content,
+		ShowInput = true,
+		Placeholder = placeholder,
+		DefaultText = defaultText,
+		Buttons = {
+			{ Name = "Hủy" },
+			{ Name = "Lưu", Variant = "Primary", Callback = onSubmit },
+		},
+	})
+end
+
+-- ============================================================================
+-- SECTION 13: OPTIONAL KEY / ACCESS GATE UI
+-- ============================================================================
+
+local AccessGate = {}
+
+function AccessGate.Show(screenGui, config, onSuccess, onCancel)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local maxAttempts = config.MaxAttempts or CONSTANTS.KEY_MAX_ATTEMPTS
+	local cooldownSecs = config.CooldownSeconds or CONSTANTS.KEY_COOLDOWN_SECONDS
+	local validMap = {}
+
+	for _, k in ipairs(config.Keys or {}) do
+		local cleaned = Utils.Trim(tostring(k))
+		if cleaned ~= "" then
+			validMap[cleaned] = true
+		end
+	end
+
+	local attempts = 0
+	local lockedUntil = 0
+
+	local frame = UI.Create("Frame", screenGui, {
+		Name = "VNOK_AccessGate",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(390, 270),
+		BackgroundColor3 = theme.Background,
+		ZIndex = CONSTANTS.Z_OVERLAY,
+	})
+	UI.Corner(frame, CONSTANTS.CORNER_RADIUS_LG)
+	UI.ThemedStroke(frame, "StrokeLight", 1)
+	UI.Shadow(frame, 0.72)
+	VNOK:BindTheme(frame, { BackgroundColor3 = "Background" })
+
+	local header = UI.Create("Frame", frame, {
+		Size = UDim2.new(1, 0, 0, 48),
+		BackgroundColor3 = theme.Header,
+		ZIndex = CONSTANTS.Z_OVERLAY + 1,
+	})
+	UI.Corner(header, CONSTANTS.CORNER_RADIUS_LG)
+	UI.Create("Frame", header, {
+		Size = UDim2.new(1, 0, 0, 12),
+		Position = UDim2.new(0, 0, 1, -12),
+		BackgroundColor3 = theme.Header,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_OVERLAY + 1,
+	})
+	VNOK:BindTheme(header, { BackgroundColor3 = "Header" })
+
+	local title = UI.Create("TextLabel", header, {
+		Size = UDim2.new(1, -56, 1, 0),
+		Position = UDim2.fromOffset(16, 0),
+		BackgroundTransparency = 1,
+		Text = string.format("%s  %s", ICONS.Key, config.Title or "ACCESS GATE"),
+		TextColor3 = theme.Text,
+		TextSize = 15,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_OVERLAY + 2,
+	})
+	VNOK:BindTheme(title, { TextColor3 = "Text" })
+
+	local closeBtn = UI.Create("TextButton", header, {
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.new(1, -38, 0.5, -14),
+		BackgroundColor3 = theme.Surface,
+		Text = ICONS.Close,
+		TextColor3 = theme.SubText,
+		TextSize = 16,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_OVERLAY + 2,
+	})
+	UI.Corner(closeBtn, CONSTANTS.CORNER_RADIUS_SM)
+	VNOK:BindTheme(closeBtn, { BackgroundColor3 = "Surface", TextColor3 = "SubText" })
+
+	WindowBehavior.MakeDraggable(header, frame)
+
+	local body = UI.Create("Frame", frame, {
+		Size = UDim2.new(1, -32, 1, -64),
+		Position = UDim2.fromOffset(16, 56),
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_OVERLAY + 1,
+	})
+	UI.List(body, 10)
+
+	local subtitle = UI.Create("TextLabel", body, {
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundTransparency = 1,
+		Text = config.Subtitle or "Nhập mã truy cập hợp lệ để mở giao diện chính.",
+		TextColor3 = theme.SubText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 1,
+		ZIndex = CONSTANTS.Z_OVERLAY + 2,
+	})
+	VNOK:BindTheme(subtitle, { TextColor3 = "SubText" })
+
+	local inputWrap = UI.Create("Frame", body, {
+		Size = UDim2.new(1, 0, 0, 42),
+		BackgroundColor3 = theme.Input,
+		LayoutOrder = 2,
+		ZIndex = CONSTANTS.Z_OVERLAY + 2,
+	})
+	UI.Corner(inputWrap, CONSTANTS.CORNER_RADIUS_SM)
+	local inputStroke = UI.ThemedStroke(inputWrap, "Stroke", 1)
+	VNOK:BindTheme(inputWrap, { BackgroundColor3 = "Input" })
+
+	local inputBox = UI.Create("TextBox", inputWrap, {
+		Size = UDim2.new(1, -20, 1, 0),
+		Position = UDim2.fromOffset(10, 0),
+		BackgroundTransparency = 1,
+		TextColor3 = theme.Text,
+		PlaceholderText = config.Placeholder or "Nhập mã tại đây...",
+		PlaceholderColor3 = theme.MutedText,
+		Text = "",
+		TextSize = 14,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_OVERLAY + 3,
+	})
+	VNOK:BindTheme(inputBox, { TextColor3 = "Text", PlaceholderColor3 = "MutedText" })
+
+	local btnRow = UI.Create("Frame", body, {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundTransparency = 1,
+		LayoutOrder = 3,
+		ZIndex = CONSTANTS.Z_OVERLAY + 2,
+	})
+
+	local checkBtn = UI.Create("TextButton", btnRow, {
+		Size = UDim2.new(0.5, -5, 1, 0),
+		BackgroundColor3 = theme.Accent,
+		Text = config.SubmitText or "Xác nhận",
+		TextColor3 = theme.AccentText,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_OVERLAY + 3,
+	})
+	UI.Corner(checkBtn, CONSTANTS.CORNER_RADIUS_SM)
+	UI.Ripple(checkBtn)
+	VNOK:BindTheme(checkBtn, { BackgroundColor3 = "Accent", TextColor3 = "AccentText" })
+
+	local sampleBtn = UI.Create("TextButton", btnRow, {
+		Size = UDim2.new(0.5, -5, 1, 0),
+		Position = UDim2.new(0.5, 5, 0, 0),
+		BackgroundColor3 = theme.SurfaceAlt,
+		Text = config.SampleButtonText or "Lấy mã mẫu",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		ZIndex = CONSTANTS.Z_OVERLAY + 3,
+	})
+	UI.Corner(sampleBtn, CONSTANTS.CORNER_RADIUS_SM)
+	UI.ThemedStroke(sampleBtn, "Stroke", 1)
+	UI.Ripple(sampleBtn)
+	VNOK:BindTheme(sampleBtn, { BackgroundColor3 = "SurfaceAlt", TextColor3 = "Text" })
+
+	local statusLabel = UI.Create("TextLabel", body, {
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundTransparency = 1,
+		Text = config.Note or "Sẵn sàng xác thực.",
+		TextColor3 = theme.MutedText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 4,
+		ZIndex = CONSTANTS.Z_OVERLAY + 2,
+	})
+
+	local function setStatus(msg, colorKey)
+		statusLabel.Text = msg
+		statusLabel.TextColor3 = VNOK:GetTheme()[colorKey or "SubText"]
+	end
+
+	sampleBtn.MouseButton1Click:Connect(function()
+		local keys = config.Keys or {}
+		if typeof(config.OnSampleKey) == "function" then
+			local ok, generated = Utils.SafeCall(config.OnSampleKey)
+			if ok and generated then
+				inputBox.Text = tostring(generated)
+				setStatus("Đã điền mã mẫu.", "Info")
+				return
+			end
+		end
+		if #keys > 0 then
+			local picked = tostring(keys[math.random(1, #keys)])
+			inputBox.Text = picked
+			setStatus("Mã mẫu: " .. picked, "Info")
+		else
+			setStatus("Chưa có danh sách mã mẫu được cấu hình.", "Warning")
+		end
+	end)
+
+	local function verify()
+		local now = os.clock()
+		if now < lockedUntil then
+			local left = math.ceil(lockedUntil - now)
+			setStatus(string.format("Thử lại sau %d giây...", left), "Warning")
+			Anim.Shake(frame, 5, 0.22)
+			return
+		end
+
+		local entered = Utils.Trim(inputBox.Text)
+		if entered == "" then
+			setStatus("Vui lòng nhập mã trước khi xác nhận.", "Warning")
+			Anim.Shake(inputWrap, 5, 0.22)
+			return
+		end
+
+		local valid = false
+		if typeof(config.Validator) == "function" then
+			local ok, res = Utils.SafeCall(config.Validator, entered)
+			valid = ok and res == true
+		else
+			valid = validMap[entered] == true
+		end
+
+		if valid then
+			inputStroke.Color = VNOK:GetTheme().Success
+			setStatus("Xác thực thành công! Đang mở giao diện...", "Success")
+			task.delay(0.28, function()
+				if frame and frame.Parent then
+					frame:Destroy()
+				end
+				if typeof(onSuccess) == "function" then
+					onSuccess(entered)
+				end
+			end)
+		else
+			attempts += 1
+			inputStroke.Color = VNOK:GetTheme().Error
+			Anim.Shake(frame, 6, 0.28)
+			if attempts >= maxAttempts then
+				attempts = 0
+				lockedUntil = os.clock() + cooldownSecs
+				setStatus(string.format("Sai quá %d lần. Tạm khóa %d giây.", maxAttempts, cooldownSecs), "Error")
+			else
+				setStatus(string.format("Mã không hợp lệ (%d/%d).", attempts, maxAttempts), "Error")
+			end
+		end
+	end
+
+	checkBtn.MouseButton1Click:Connect(verify)
+	inputBox.FocusLost:Connect(function(enterPressed)
+		if enterPressed then
+			verify()
+		end
+	end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		frame:Destroy()
+		if typeof(onCancel) == "function" then
+			onCancel()
+		end
+	end)
+
+	return frame
+end
+
+-- ============================================================================
+-- SECTION 14: COMMAND PALETTE (Quick Search Overlay)
+-- ============================================================================
+
+local CommandPalette = {}
+CommandPalette.__index = CommandPalette
+
+function CommandPalette.new(screenGui, window)
+	local self = setmetatable({}, CommandPalette)
+	self.ScreenGui = screenGui
+	self.Window = window
+	self.Entries = {}
+	self.Visible = false
+
+	local theme = VNOK:GetTheme()
+	local overlay = UI.Create("Frame", screenGui, {
+		Name = "VNOK_CommandPalette",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0.55,
+		Visible = false,
+		ZIndex = CONSTANTS.Z_COMMAND,
+	})
+
+	local card = UI.Create("Frame", overlay, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.18, 0),
+		Size = UDim2.fromOffset(440, 320),
+		BackgroundColor3 = theme.Background,
+		ZIndex = CONSTANTS.Z_COMMAND + 1,
+	})
+	UI.Corner(card, CONSTANTS.CORNER_RADIUS_LG)
+	UI.ThemedStroke(card, "StrokeLight", 1)
+	UI.Shadow(card, 0.65)
+	VNOK:BindTheme(card, { BackgroundColor3 = "Background" })
+
+	local searchBox = UI.Create("TextBox", card, {
+		Size = UDim2.new(1, -24, 0, 40),
+		Position = UDim2.fromOffset(12, 12),
+		BackgroundColor3 = theme.Input,
+		TextColor3 = theme.Text,
+		PlaceholderText = "Tìm tab, nút hoặc tùy chọn...",
+		PlaceholderColor3 = theme.MutedText,
+		Text = "",
+		TextSize = 14,
+		Font = CONSTANTS.DEFAULT_FONT,
+		ClearTextOnFocus = false,
+		ZIndex = CONSTANTS.Z_COMMAND + 2,
+	})
+	UI.Corner(searchBox, CONSTANTS.CORNER_RADIUS_SM)
+	UI.ThemedStroke(searchBox, "Stroke", 1)
+	UI.Padding(searchBox, 0, 12, 0, 12)
+	VNOK:BindTheme(searchBox, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+
+	local results = UI.Create("ScrollingFrame", card, {
+		Size = UDim2.new(1, -24, 1, -74),
+		Position = UDim2.fromOffset(12, 62),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 3,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ZIndex = CONSTANTS.Z_COMMAND + 2,
+	})
+	UI.List(results, 4)
+
+	self.Overlay = overlay
+	self.Card = card
+	self.SearchBox = searchBox
+	self.Results = results
+
+	searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		self:Render(searchBox.Text)
+	end)
+
+	overlay.InputBegan:Connect(function(input)
+		if Utils.IsInputClick(input) then
+			local pos = input.Position
+			local ap = card.AbsolutePosition
+			local as = card.AbsoluteSize
+			if pos.X < ap.X or pos.X > ap.X + as.X or pos.Y < ap.Y or pos.Y > ap.Y + as.Y then
+				self:Hide()
+			end
+		end
+	end)
+
+	return self
+end
+
+function CommandPalette:Register(title, category, callback)
+	table.insert(self.Entries, {
+		Title = tostring(title or ""),
+		Category = tostring(category or "Chung"),
+		Callback = callback,
+	})
+end
+
+function CommandPalette:Render(query)
+	for _, child in ipairs(self.Results:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local theme = VNOK:GetTheme()
+	local count = 0
+
+	for _, entry in ipairs(self.Entries) do
+		if Utils.FuzzyMatch(entry.Title .. " " .. entry.Category, query) then
+			count += 1
+			local row = UI.Create("TextButton", self.Results, {
+				Size = UDim2.new(1, -4, 0, 34),
+				BackgroundColor3 = theme.Surface,
+				Text = "",
+				LayoutOrder = count,
+				ZIndex = CONSTANTS.Z_COMMAND + 3,
+			})
+			UI.Corner(row, CONSTANTS.CORNER_RADIUS_SM)
+			Anim.AttachHover(row, "Surface", "SurfaceHover")
+
+			UI.Create("TextLabel", row, {
+				Size = UDim2.new(0.68, -10, 1, 0),
+				Position = UDim2.fromOffset(10, 0),
+				BackgroundTransparency = 1,
+				Text = entry.Title,
+				TextColor3 = theme.Text,
+				TextSize = 13,
+				Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				ZIndex = CONSTANTS.Z_COMMAND + 4,
+			})
+
+			UI.Create("TextLabel", row, {
+				Size = UDim2.new(0.32, -10, 1, 0),
+				Position = UDim2.new(0.68, 0, 0, 0),
+				BackgroundTransparency = 1,
+				Text = entry.Category,
+				TextColor3 = theme.MutedText,
+				TextSize = 11,
+				Font = CONSTANTS.DEFAULT_FONT,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				ZIndex = CONSTANTS.Z_COMMAND + 4,
+			})
+
+			row.MouseButton1Click:Connect(function()
+				self:Hide()
+				Utils.SafeCall(entry.Callback)
+			end)
+		end
+	end
+
+	if count == 0 then
+		UI.Create("TextLabel", self.Results, {
+			Size = UDim2.new(1, 0, 0, 40),
+			BackgroundTransparency = 1,
+			Text = "Không tìm thấy kết quả phù hợp.",
+			TextColor3 = theme.MutedText,
+			TextSize = 13,
+			Font = CONSTANTS.DEFAULT_FONT,
+			ZIndex = CONSTANTS.Z_COMMAND + 3,
+		})
+	end
+end
+
+function CommandPalette:Show()
+	self.Visible = true
+	self.Overlay.Visible = true
+	self.SearchBox.Text = ""
+	self:Render("")
+	self.SearchBox:CaptureFocus()
+end
+
+function CommandPalette:Hide()
+	self.Visible = false
+	self.Overlay.Visible = false
+end
+
+function CommandPalette:Toggle()
+	if self.Visible then
+		self:Hide()
+	else
+		self:Show()
+	end
+end
+
+
+-- ============================================================================
+-- SECTION 15: WINDOW SHELL
+-- ============================================================================
+
+local Window = {}
+Window.__index = Window
+
+function VNOK:SetScale(scale)
+	scale = Utils.Clamp(tonumber(scale) or 1.0, 0.7, 1.4)
+	self.GlobalScale = scale
+	for _, win in ipairs(self.Windows) do
+		if win.UIScale then
+			Anim.Tween(win.UIScale, CONSTANTS.ANIM_FAST, { Scale = scale })
+		end
+	end
+end
+
+function VNOK:CreateWindow(config)
+	config = config or {}
+	assert(PlayerGui ~= nil, "VNOK UI phải chạy ở phía Client (LocalScript)")
+
+	local selfWin = setmetatable({}, Window)
+	selfWin.Janitor = Janitor.new()
+	selfWin.Id = Utils.GenerateId("win")
+	selfWin.Name = config.Name or ("VNOK_" .. (config.Title or "UI"):gsub("%s+", "_"))
+	selfWin.Title = config.Title or "VNOK UI"
+	selfWin.Subtitle = config.Subtitle or ("v" .. VNOK.Version)
+	selfWin.Theme = VNOK:GetTheme(config.Theme)
+	selfWin.ToggleKey = config.ToggleKey or VNOK.DefaultToggleKey
+	selfWin.Config = ConfigManager.new(config.ConfigNamespace or selfWin.Name)
+	selfWin.Tabs = {}
+	selfWin.ActiveTab = nil
+	selfWin.Minimized = false
+	selfWin.Maximized = false
+	selfWin.Locked = false
+	selfWin.OnThemeChanged = Signal.new()
+	selfWin.OnToggle = Signal.new()
+	selfWin.OnDestroy = Signal.new()
+	selfWin.Janitor:Add(selfWin.OnThemeChanged)
+	selfWin.Janitor:Add(selfWin.OnToggle)
+	selfWin.Janitor:Add(selfWin.OnDestroy)
+
+	if config.Theme and VNOK.RegisteredThemes[config.Theme] then
+		VNOK.ActiveThemeName = config.Theme
+		selfWin.Theme = VNOK:GetTheme(config.Theme)
+	end
+
+	local existing = PlayerGui:FindFirstChild(selfWin.Name)
+	if existing then
+		existing:Destroy()
+	end
+
+	local screenGui = UI.Create("ScreenGui", PlayerGui, {
+		Name = selfWin.Name,
+		ResetOnSpawn = false,
+		IgnoreGuiInset = config.IgnoreGuiInset == true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	})
+	selfWin.ScreenGui = screenGui
+	selfWin.Janitor:Add(screenGui)
+
+	selfWin.Tooltips = TooltipManager.new(screenGui)
+	selfWin.Notifications = NotificationManager.new(screenGui)
+	selfWin.Modals = ModalManager.new(screenGui)
+	selfWin.Palette = CommandPalette.new(screenGui, selfWin)
+
+	local initW = Utils.Clamp(config.Width or CONSTANTS.DEFAULT_WINDOW_WIDTH, CONSTANTS.MIN_WINDOW_WIDTH, CONSTANTS.MAX_WINDOW_WIDTH)
+	local initH = Utils.Clamp(config.Height or CONSTANTS.DEFAULT_WINDOW_HEIGHT, CONSTANTS.MIN_WINDOW_HEIGHT, CONSTANTS.MAX_WINDOW_HEIGHT)
+	selfWin.SavedSize = UDim2.fromOffset(initW, initH)
+
+	local theme = selfWin.Theme
+	local main = UI.Create("Frame", screenGui, {
+		Name = "MainWindow",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = selfWin.SavedSize,
+		BackgroundColor3 = theme.Background,
+		ClipsDescendants = false,
+		ZIndex = CONSTANTS.Z_BASE,
+	})
+	UI.Corner(main, CONSTANTS.CORNER_RADIUS_LG)
+	UI.ThemedStroke(main, "StrokeLight", 1)
+	UI.Shadow(main, 0.72)
+	VNOK:BindTheme(main, { BackgroundColor3 = "Background" })
+
+	local uiScale = UI.Create("UIScale", main, {
+		Scale = VNOK.GlobalScale,
+	})
+	selfWin.Main = main
+	selfWin.UIScale = uiScale
+
+	-- Header bar
+	local header = UI.Create("Frame", main, {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, CONSTANTS.HEADER_HEIGHT),
+		BackgroundColor3 = theme.Header,
+		ZIndex = CONSTANTS.Z_BASE + 2,
+	})
+	UI.Corner(header, CONSTANTS.CORNER_RADIUS_LG)
+	UI.Create("Frame", header, {
+		Size = UDim2.new(1, 0, 0, 12),
+		Position = UDim2.new(0, 0, 1, -12),
+		BackgroundColor3 = theme.Header,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_BASE + 2,
+	})
+	local headerDivider = UI.Create("Frame", header, {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 1, -1),
+		BackgroundColor3 = theme.Divider,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	VNOK:BindTheme(header, { BackgroundColor3 = "Header" })
+	VNOK:BindTheme(headerDivider, { BackgroundColor3 = "Divider" })
+
+	local titleBlock = UI.Create("Frame", header, {
+		Size = UDim2.new(1, -210, 1, 0),
+		Position = UDim2.fromOffset(16, 0),
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+
+	local titleLabel = UI.Create("TextLabel", titleBlock, {
+		Size = UDim2.new(1, 0, 0, 22),
+		Position = UDim2.fromOffset(0, 7),
+		BackgroundTransparency = 1,
+		Text = selfWin.Title,
+		TextColor3 = theme.Text,
+		TextSize = 15,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	VNOK:BindTheme(titleLabel, { TextColor3 = "Text" })
+
+	local subLabel = UI.Create("TextLabel", titleBlock, {
+		Size = UDim2.new(1, 0, 0, 14),
+		Position = UDim2.fromOffset(0, 26),
+		BackgroundTransparency = 1,
+		Text = selfWin.Subtitle,
+		TextColor3 = theme.MutedText,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	VNOK:BindTheme(subLabel, { TextColor3 = "MutedText" })
+
+	-- Header control buttons
+	local controls = UI.Create("Frame", header, {
+		Size = UDim2.fromOffset(170, 32),
+		Position = UDim2.new(1, -180, 0.5, -16),
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.List(controls, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center)
+
+	local function makeHeaderBtn(glyph, tip, order)
+		local b = UI.Create("TextButton", controls, {
+			Size = UDim2.fromOffset(28, 28),
+			BackgroundColor3 = theme.Surface,
+			Text = glyph,
+			TextColor3 = theme.SubText,
+			TextSize = 14,
+			Font = CONSTANTS.DEFAULT_FONT_BOLD,
+			LayoutOrder = order,
+			ZIndex = CONSTANTS.Z_BASE + 4,
+		})
+		UI.Corner(b, CONSTANTS.CORNER_RADIUS_SM)
+		VNOK:BindTheme(b, { BackgroundColor3 = "Surface", TextColor3 = "SubText" })
+		Anim.AttachHover(b, "Surface", "SurfaceHover")
+		selfWin.Tooltips:Attach(b, tip)
+		return b
+	end
+
+	local searchBtn = makeHeaderBtn(ICONS.Search, "Tìm kiếm nhanh (Ctrl+K)", 1)
+	local themeBtn = makeHeaderBtn(ICONS.Palette, "Đổi giao diện", 2)
+	local minBtn = makeHeaderBtn(ICONS.Minimize, "Thu gọn", 3)
+	local maxBtn = makeHeaderBtn(ICONS.Maximize, "Phóng to / Khôi phục", 4)
+	local closeBtn = makeHeaderBtn(ICONS.Close, "Đóng giao diện", 5)
+
+	-- Sidebar
+	local sidebar = UI.Create("Frame", main, {
+		Name = "Sidebar",
+		Size = UDim2.new(0, CONSTANTS.SIDEBAR_WIDTH, 1, -CONSTANTS.HEADER_HEIGHT),
+		Position = UDim2.fromOffset(0, CONSTANTS.HEADER_HEIGHT),
+		BackgroundColor3 = theme.Sidebar,
+		ZIndex = CONSTANTS.Z_BASE + 1,
+	})
+	UI.Corner(sidebar, CONSTANTS.CORNER_RADIUS_LG)
+	UI.Create("Frame", sidebar, {
+		Size = UDim2.new(1, 0, 0, 14),
+		BackgroundColor3 = theme.Sidebar,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_BASE + 1,
+	})
+	UI.Create("Frame", sidebar, {
+		Size = UDim2.new(0, 14, 1, 0),
+		Position = UDim2.new(1, -14, 0, 0),
+		BackgroundColor3 = theme.Sidebar,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_BASE + 1,
+	})
+	local sidebarBorder = UI.Create("Frame", sidebar, {
+		Size = UDim2.new(0, 1, 1, 0),
+		Position = UDim2.new(1, -1, 0, 0),
+		BackgroundColor3 = theme.Divider,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_BASE + 2,
+	})
+	VNOK:BindTheme(sidebar, { BackgroundColor3 = "Sidebar" })
+	VNOK:BindTheme(sidebarBorder, { BackgroundColor3 = "Divider" })
+
+	local tabSearch = UI.Create("TextBox", sidebar, {
+		Size = UDim2.new(1, -16, 0, 28),
+		Position = UDim2.fromOffset(8, 10),
+		BackgroundColor3 = theme.Input,
+		TextColor3 = theme.Text,
+		PlaceholderText = "Lọc tab...",
+		PlaceholderColor3 = theme.MutedText,
+		Text = "",
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT,
+		ClearTextOnFocus = false,
+		ZIndex = CONSTANTS.Z_BASE + 2,
+	})
+	UI.Corner(tabSearch, CONSTANTS.CORNER_RADIUS_SM)
+	UI.ThemedStroke(tabSearch, "Stroke", 1)
+	UI.Padding(tabSearch, 0, 8, 0, 8)
+	VNOK:BindTheme(tabSearch, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+
+	local tabScroll = UI.Create("ScrollingFrame", sidebar, {
+		Size = UDim2.new(1, -12, 1, -86),
+		Position = UDim2.fromOffset(6, 46),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 2,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ZIndex = CONSTANTS.Z_BASE + 2,
+	})
+	UI.List(tabScroll, 4)
+	UI.Padding(tabScroll, 2, 2, 4, 2)
+
+	-- Footer user tag inside sidebar
+	local footer = UI.Create("Frame", sidebar, {
+		Size = UDim2.new(1, -16, 0, 28),
+		Position = UDim2.new(0, 8, 1, -34),
+		BackgroundColor3 = theme.Surface,
+		ZIndex = CONSTANTS.Z_BASE + 2,
+	})
+	UI.Corner(footer, CONSTANTS.CORNER_RADIUS_SM)
+	VNOK:BindTheme(footer, { BackgroundColor3 = "Surface" })
+
+	local footerLabel = UI.Create("TextLabel", footer, {
+		Size = UDim2.new(1, -12, 1, 0),
+		Position = UDim2.fromOffset(6, 0),
+		BackgroundTransparency = 1,
+		Text = LocalPlayer and ("@" .. LocalPlayer.Name) or "VNOK Ready",
+		TextColor3 = theme.SubText,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_MEDIUM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	VNOK:BindTheme(footerLabel, { TextColor3 = "SubText" })
+
+	-- Main content area
+	local contentArea = UI.Create("Frame", main, {
+		Name = "ContentArea",
+		Size = UDim2.new(1, -(CONSTANTS.SIDEBAR_WIDTH + 16), 1, -(CONSTANTS.HEADER_HEIGHT + 16)),
+		Position = UDim2.fromOffset(CONSTANTS.SIDEBAR_WIDTH + 8, CONSTANTS.HEADER_HEIGHT + 8),
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_BASE + 1,
+	})
+
+	-- Resize grip (bottom-right corner)
+	local resizeGrip = UI.Create("TextButton", main, {
+		Name = "ResizeGrip",
+		Size = UDim2.fromOffset(18, 18),
+		Position = UDim2.new(1, -18, 1, -18),
+		BackgroundTransparency = 1,
+		Text = "◢",
+		TextColor3 = theme.MutedText,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(resizeGrip, { TextColor3 = "MutedText" })
+
+	-- Floating reopen pill when minimized
+	local pill = UI.Create("TextButton", screenGui, {
+		Name = "FloatingPill",
+		Size = UDim2.fromOffset(132, 36),
+		Position = UDim2.new(0, 20, 0.5, -18),
+		BackgroundColor3 = theme.Background,
+		Text = string.format("%s  %s", ICONS.Dot, selfWin.Title),
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		Visible = false,
+		ZIndex = CONSTANTS.Z_OVERLAY,
+	})
+	UI.Corner(pill, 18)
+	UI.ThemedStroke(pill, "Accent", 1.5)
+	UI.Shadow(pill, 0.72)
+	VNOK:BindTheme(pill, { BackgroundColor3 = "Background", TextColor3 = "Text" })
+
+	selfWin.Header = header
+	selfWin.Sidebar = sidebar
+	selfWin.TabScroll = tabScroll
+	selfWin.ContentArea = contentArea
+	selfWin.Pill = pill
+	selfWin.MaxBtn = maxBtn
+
+	-- Drag & resize behavior
+	WindowBehavior.MakeDraggable(header, main, {
+		Janitor = selfWin.Janitor,
+		CanDrag = function()
+			return not selfWin.Maximized
+		end,
+	})
+	WindowBehavior.MakeDraggable(pill, pill, {
+		Janitor = selfWin.Janitor,
+	})
+	WindowBehavior.MakeResizable(resizeGrip, main, {
+		Janitor = selfWin.Janitor,
+		CanResize = function()
+			return not selfWin.Maximized
+		end,
+		OnResize = function(w, h)
+			selfWin.SavedSize = UDim2.fromOffset(w, h)
+		end,
+	})
+
+	-- Double-click header to maximize/restore
+	local lastHeaderClick = 0
+	selfWin.Janitor:Connect(header.InputBegan, function(input)
+		if Utils.IsInputClick(input) then
+			local now = os.clock()
+			if now - lastHeaderClick <= CONSTANTS.DOUBLE_CLICK_THRESHOLD then
+				selfWin:ToggleMaximize()
+			end
+			lastHeaderClick = now
+		end
+	end)
+
+	-- Tab search filtering
+	tabSearch:GetPropertyChangedSignal("Text"):Connect(function()
+		local q = tabSearch.Text
+		for _, t in ipairs(selfWin.Tabs) do
+			t.Button.Visible = Utils.FuzzyMatch(t.Name, q)
+		end
+	end)
+
+	-- Header button connections
+	searchBtn.MouseButton1Click:Connect(function()
+		selfWin.Palette:Toggle()
+	end)
+
+	themeBtn.MouseButton1Click:Connect(function()
+		local names = VNOK:GetThemeNames()
+		local idx = table.find(names, VNOK.ActiveThemeName) or 1
+		local nextName = names[(idx % #names) + 1]
+		VNOK:ApplyTheme(nextName)
+		selfWin:Notify({
+			Title = "Giao diện",
+			Content = "Đã chuyển sang theme: " .. nextName,
+			Type = "Info",
+			Duration = 1.8,
+		})
+	end)
+
+	minBtn.MouseButton1Click:Connect(function()
+		selfWin:SetMinimized(true)
+	end)
+
+	pill.MouseButton1Click:Connect(function()
+		selfWin:SetMinimized(false)
+	end)
+
+	maxBtn.MouseButton1Click:Connect(function()
+		selfWin:ToggleMaximize()
+	end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		if config.ConfirmClose then
+			selfWin.Modals:Confirm(
+				"Đóng giao diện?",
+				"Bạn có chắc muốn đóng " .. selfWin.Title .. "?",
+				function()
+					selfWin:Destroy()
+				end,
+				nil,
+				true
+			)
+		else
+			selfWin:Destroy()
+		end
+	end)
+
+	-- Global hotkeys (Toggle window + Command Palette)
+	selfWin.Janitor:Connect(UserInputService.InputBegan, function(input, gameProcessed)
+		if gameProcessed then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.Keyboard then
+			if input.KeyCode == selfWin.ToggleKey and not selfWin.Locked then
+				selfWin:Toggle()
+			elseif input.KeyCode == Enum.KeyCode.K and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) and main.Visible then
+				selfWin.Palette:Toggle()
+			elseif input.KeyCode == Enum.KeyCode.Escape and selfWin.Palette.Visible then
+				selfWin.Palette:Hide()
+			end
+		end
+	end)
+
+	-- Optional Access / Key Gate
+	if config.KeySystem then
+		selfWin.Locked = true
+		main.Visible = false
+		AccessGate.Show(
+			screenGui,
+			config.KeySettings or {},
+			function()
+				selfWin.Locked = false
+				main.Visible = true
+				Anim.Pulse(main, 1.02)
+				selfWin:Notify({
+					Title = selfWin.Title,
+					Content = "Mở khóa thành công!",
+					Type = "Success",
+					Duration = 2.5,
+				})
+			end,
+			function()
+				selfWin:Destroy()
+			end
+		)
+	end
+
+	table.insert(VNOK.Windows, selfWin)
+	return selfWin
+end
+
+function Window:SetTitle(newTitle, newSubtitle)
+	self.Title = newTitle or self.Title
+	if newSubtitle ~= nil then
+		self.Subtitle = newSubtitle
+	end
+	if self.Pill then
+		self.Pill.Text = string.format("%s  %s", ICONS.Dot, self.Title)
+	end
+end
+
+function Window:SetMinimized(state)
+	self.Minimized = state == true
+	self.Main.Visible = not self.Minimized
+	self.Pill.Visible = self.Minimized
+	self.OnToggle:Fire(not self.Minimized)
+end
+
+function Window:Toggle()
+	self:SetMinimized(not self.Minimized)
+end
+
+function Window:ToggleMaximize()
+	self.Maximized = not self.Maximized
+	if self.Maximized then
+		self.SavedPosition = self.Main.Position
+		self.SavedSize = self.Main.Size
+		self.MaxBtn.Text = ICONS.Restore
+		Anim.Tween(self.Main, CONSTANTS.ANIM_NORMAL, {
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(0.94, 0, 0.9, 0),
+		})
+	else
+		self.MaxBtn.Text = ICONS.Maximize
+		Anim.Tween(self.Main, CONSTANTS.ANIM_NORMAL, {
+			Position = self.SavedPosition or UDim2.fromScale(0.5, 0.5),
+			Size = self.SavedSize or UDim2.fromOffset(CONSTANTS.DEFAULT_WINDOW_WIDTH, CONSTANTS.DEFAULT_WINDOW_HEIGHT),
+		})
+	end
+end
+
+function Window:Notify(config)
+	return self.Notifications:Push(config)
+end
+
+function Window:Alert(title, content, okText)
+	return self.Modals:Alert(title, content, okText)
+end
+
+function Window:Confirm(title, content, onConfirm, onCancel, danger)
+	return self.Modals:Confirm(title, content, onConfirm, onCancel, danger)
+end
+
+function Window:Prompt(title, content, placeholder, defaultText, onSubmit)
+	return self.Modals:Prompt(title, content, placeholder, defaultText, onSubmit)
+end
+
+function Window:Destroy()
+	self.OnDestroy:Fire()
+	for i = #VNOK.Windows, 1, -1 do
+		if VNOK.Windows[i] == self then
+			table.remove(VNOK.Windows, i)
+			break
+		end
+	end
+	self.Janitor:Destroy()
+end
+
+-- ============================================================================
+-- SECTION 16: TAB & COMPONENT BUILDER
+-- ============================================================================
+
+local Tab = {}
+Tab.__index = Tab
+
+function Window:CreateTab(tabName, iconGlyph)
+	local theme = VNOK:GetTheme()
+	local tab = setmetatable({}, Tab)
+	tab.Window = self
+	tab.Name = tabName or "Tab"
+	tab.Icon = iconGlyph or ICONS.Folder
+	tab.Locked = false
+	tab.Elements = {}
+	tab.OrderCounter = 0
+
+	local tabBtn = UI.Create("TextButton", self.TabScroll, {
+		Name = "Tab_" .. tab.Name,
+		Size = UDim2.new(1, -2, 0, 34),
+		BackgroundColor3 = theme.Sidebar,
+		Text = "",
+		LayoutOrder = #self.Tabs + 1,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.Corner(tabBtn, CONSTANTS.CORNER_RADIUS_SM)
+
+	local indicator = UI.Create("Frame", tabBtn, {
+		Name = "ActiveBar",
+		Size = UDim2.new(0, 3, 0, 0),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = theme.Accent,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(indicator, 2)
+	VNOK:BindTheme(indicator, { BackgroundColor3 = "Accent" })
+
+	local iconLabel = UI.Create("TextLabel", tabBtn, {
+		Size = UDim2.fromOffset(22, 22),
+		Position = UDim2.fromOffset(10, 6),
+		BackgroundTransparency = 1,
+		Text = tab.Icon,
+		TextColor3 = theme.SubText,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+
+	local textLabel = UI.Create("TextLabel", tabBtn, {
+		Size = UDim2.new(1, -44, 1, 0),
+		Position = UDim2.fromOffset(34, 0),
+		BackgroundTransparency = 1,
+		Text = tab.Name,
+		TextColor3 = theme.SubText,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+
+	local badge = UI.Create("TextLabel", tabBtn, {
+		Size = UDim2.fromOffset(0, 16),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Position = UDim2.new(1, -8, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundColor3 = theme.Accent,
+		Text = "",
+		TextColor3 = theme.AccentText,
+		TextSize = 10,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		Visible = false,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(badge, 8)
+	UI.Padding(badge, 0, 5, 0, 5)
+	VNOK:BindTheme(badge, { BackgroundColor3 = "Accent", TextColor3 = "AccentText" })
+
+	local page = UI.Create("ScrollingFrame", self.ContentArea, {
+		Name = "Page_" .. tab.Name,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = CONSTANTS.SCROLLBAR_THICKNESS,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Visible = false,
+		ZIndex = CONSTANTS.Z_BASE + 2,
+	})
+	UI.List(page, 8)
+	UI.Padding(page, 2, 10, 10, 2)
+
+	tab.Button = tabBtn
+	tab.Indicator = indicator
+	tab.IconLabel = iconLabel
+	tab.TextLabel = textLabel
+	tab.Badge = badge
+	tab.Page = page
+
+	local function activate()
+		if tab.Locked then
+			self:Notify({
+				Title = tab.Name,
+				Content = "Tab này hiện đang bị khóa.",
+				Type = "Warning",
+				Duration = 2,
+			})
+			return
+		end
+		local tTheme = VNOK:GetTheme()
+		for _, other in ipairs(self.Tabs) do
+			other.Page.Visible = false
+			Anim.Tween(other.Button, CONSTANTS.ANIM_FAST, { BackgroundColor3 = tTheme.Sidebar })
+			Anim.Tween(other.TextLabel, CONSTANTS.ANIM_FAST, { TextColor3 = tTheme.SubText })
+			Anim.Tween(other.IconLabel, CONSTANTS.ANIM_FAST, { TextColor3 = tTheme.SubText })
+			Anim.Tween(other.Indicator, CONSTANTS.ANIM_FAST, { Size = UDim2.new(0, 3, 0, 0) })
+		end
+		page.Visible = true
+		Anim.Tween(tabBtn, CONSTANTS.ANIM_FAST, { BackgroundColor3 = tTheme.Surface })
+		Anim.Tween(textLabel, CONSTANTS.ANIM_FAST, { TextColor3 = tTheme.Text })
+		Anim.Tween(iconLabel, CONSTANTS.ANIM_FAST, { TextColor3 = tTheme.Accent })
+		Anim.Tween(indicator, CONSTANTS.ANIM_NORMAL, { Size = UDim2.new(0, 3, 0, 18) })
+		self.ActiveTab = tab
+	end
+
+	tab.Select = activate
+
+	tabBtn.MouseButton1Click:Connect(activate)
+	tabBtn.MouseEnter:Connect(function()
+		if self.ActiveTab ~= tab then
+			Anim.Tween(tabBtn, CONSTANTS.ANIM_FAST, { BackgroundColor3 = VNOK:GetTheme().SurfaceAlt })
+		end
+	end)
+	tabBtn.MouseLeave:Connect(function()
+		if self.ActiveTab ~= tab then
+			Anim.Tween(tabBtn, CONSTANTS.ANIM_FAST, { BackgroundColor3 = VNOK:GetTheme().Sidebar })
+		end
+	end)
+
+	self.OnThemeChanged:Connect(function(newTheme)
+		if self.ActiveTab == tab then
+			tabBtn.BackgroundColor3 = newTheme.Surface
+			textLabel.TextColor3 = newTheme.Text
+			iconLabel.TextColor3 = newTheme.Accent
+		else
+			tabBtn.BackgroundColor3 = newTheme.Sidebar
+			textLabel.TextColor3 = newTheme.SubText
+			iconLabel.TextColor3 = newTheme.SubText
+		end
+	end)
+
+	table.insert(self.Tabs, tab)
+	self.Palette:Register("Mở tab: " .. tab.Name, "Điều hướng", activate)
+
+	if #self.Tabs == 1 then
+		activate()
+	end
+
+	return tab
+end
+
+function Tab:NextOrder()
+	self.OrderCounter += 1
+	return self.OrderCounter
+end
+
+function Tab:SetBadge(text)
+	if text == nil or text == "" then
+		self.Badge.Visible = false
+		self.Badge.Text = ""
+	else
+		self.Badge.Text = tostring(text)
+		self.Badge.Visible = true
+	end
+end
+
+function Tab:SetLocked(state)
+	self.Locked = state == true
+	self.IconLabel.Text = self.Locked and ICONS.Lock or self.Icon
+end
+
+-- ---- Helper container cho mỗi component ----
+function Tab:_MakeCard(height)
+	local theme = VNOK:GetTheme()
+	local card = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, height or 42),
+		BackgroundColor3 = theme.Surface,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.Corner(card, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(card, "Stroke", 1)
+	VNOK:BindTheme(card, { BackgroundColor3 = "Surface" })
+	return card
+end
+
+-- ============================================================================
+-- COMPONENT 1: SECTION (Collapsible Accordion)
+-- ============================================================================
+function Tab:CreateSection(title, collapsible, defaultOpen)
+	local theme = VNOK:GetTheme()
+	local isOpen = defaultOpen ~= false
+	local container = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, 26),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.List(container, 4)
+
+	local header = UI.Create("TextButton", container, {
+		Size = UDim2.new(1, 0, 0, 24),
+		BackgroundTransparency = 1,
+		Text = "",
+		LayoutOrder = 1,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+
+	local titleLbl = UI.Create("TextLabel", header, {
+		Size = UDim2.new(1, -26, 1, 0),
+		Position = UDim2.fromOffset(2, 0),
+		BackgroundTransparency = 1,
+		Text = string.upper(title or "SECTION"),
+		TextColor3 = theme.SubText,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(titleLbl, { TextColor3 = "SubText" })
+
+	local arrow = UI.Create("TextLabel", header, {
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.new(1, -22, 0.5, -10),
+		BackgroundTransparency = 1,
+		Text = isOpen and ICONS.ChevronDown or ICONS.ChevronRight,
+		TextColor3 = theme.MutedText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		Visible = collapsible == true,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(arrow, { TextColor3 = "MutedText" })
+
+	local line = UI.Create("Frame", header, {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 1, -1),
+		BackgroundColor3 = theme.Divider,
+		BorderSizePixel = 0,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(line, { BackgroundColor3 = "Divider" })
+
+	local body = UI.Create("Frame", container, {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Visible = isOpen,
+		LayoutOrder = 2,
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.List(body, 6)
+
+	if collapsible then
+		header.MouseButton1Click:Connect(function()
+			isOpen = not isOpen
+			body.Visible = isOpen
+			arrow.Text = isOpen and ICONS.ChevronDown or ICONS.ChevronRight
+		end)
+	end
+
+	return {
+		Set = function(_, newTitle)
+			titleLbl.Text = string.upper(newTitle or "")
+		end,
+		SetOpen = function(_, state)
+			isOpen = state == true
+			body.Visible = isOpen
+			arrow.Text = isOpen and ICONS.ChevronDown or ICONS.ChevronRight
+		end,
+		Container = body,
+	}
+end
+
+-- ============================================================================
+-- COMPONENT 2: DIVIDER
+-- ============================================================================
+function Tab:CreateDivider(labelText)
+	local theme = VNOK:GetTheme()
+	local row = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, labelText and 20 or 10),
+		BackgroundTransparency = 1,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+
+	if not labelText or labelText == "" then
+		local line = UI.Create("Frame", row, {
+			Size = UDim2.new(1, 0, 0, 1),
+			Position = UDim2.new(0, 0, 0.5, 0),
+			BackgroundColor3 = theme.Divider,
+			BorderSizePixel = 0,
+			ZIndex = CONSTANTS.Z_BASE + 3,
+		})
+		VNOK:BindTheme(line, { BackgroundColor3 = "Divider" })
+	else
+		local left = UI.Create("Frame", row, {
+			Size = UDim2.new(0.5, -45, 0, 1),
+			Position = UDim2.new(0, 0, 0.5, 0),
+			BackgroundColor3 = theme.Divider,
+			BorderSizePixel = 0,
+		})
+		local right = UI.Create("Frame", row, {
+			Size = UDim2.new(0.5, -45, 0, 1),
+			Position = UDim2.new(0.5, 45, 0.5, 0),
+			BackgroundColor3 = theme.Divider,
+			BorderSizePixel = 0,
+		})
+		local lbl = UI.Create("TextLabel", row, {
+			Size = UDim2.fromOffset(82, 18),
+			Position = UDim2.new(0.5, -41, 0.5, -9),
+			BackgroundTransparency = 1,
+			Text = labelText,
+			TextColor3 = theme.MutedText,
+			TextSize = 11,
+			Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		})
+		VNOK:BindTheme(left, { BackgroundColor3 = "Divider" })
+		VNOK:BindTheme(right, { BackgroundColor3 = "Divider" })
+		VNOK:BindTheme(lbl, { TextColor3 = "MutedText" })
+	end
+
+	return row
+end
+
+-- ============================================================================
+-- COMPONENT 3: LABEL
+-- ============================================================================
+function Tab:CreateLabel(text, colorKey)
+	local theme = VNOK:GetTheme()
+	local card = self:_MakeCard(34)
+	UI.Padding(card, 0, 12, 0, 12)
+
+	local lbl = UI.Create("TextLabel", card, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = text or "",
+		TextColor3 = theme[colorKey or "Text"],
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_MEDIUM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(lbl, { TextColor3 = colorKey or "Text" })
+
+	return {
+		Set = function(_, newText)
+			lbl.Text = tostring(newText or "")
+		end,
+		SetColor = function(_, newKey)
+			lbl.TextColor3 = VNOK:GetTheme()[newKey or "Text"]
+		end,
+		Instance = card,
+	}
+end
+
+-- ============================================================================
+-- COMPONENT 4: PARAGRAPH
+-- ============================================================================
+function Tab:CreateParagraph(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local card = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = theme.Surface,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.Corner(card, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(card, "Stroke", 1)
+	UI.Padding(card, 10, 12, 10, 12)
+	UI.List(card, 4)
+	VNOK:BindTheme(card, { BackgroundColor3 = "Surface" })
+
+	local titleLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, 0, 0, 18),
+		BackgroundTransparency = 1,
+		Text = config.Title or "Thông tin",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 1,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(titleLbl, { TextColor3 = "Text" })
+
+	local bodyLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Text = config.Content or "",
+		TextColor3 = theme.SubText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT,
+		TextWrapped = true,
+		RichText = config.RichText == true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 2,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(bodyLbl, { TextColor3 = "SubText" })
+
+	return {
+		Set = function(_, newConfig)
+			if newConfig.Title ~= nil then
+				titleLbl.Text = tostring(newConfig.Title)
+			end
+			if newConfig.Content ~= nil then
+				bodyLbl.Text = tostring(newConfig.Content)
+			end
+		end,
+		Instance = card,
+	}
+end
+
+-- ============================================================================
+-- COMPONENT 5: BUTTON
+-- ============================================================================
+function Tab:CreateButton(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local variant = config.Variant or "Default" -- "Default" | "Primary" | "Danger"
+	local hasDesc = config.Description and config.Description ~= ""
+	local locked = config.Locked == true
+	local cooldown = config.Cooldown or 0
+	local lastClick = 0
+
+	local bgKey = "Surface"
+	local hoverKey = "SurfaceHover"
+	local textKey = "Text"
+	if variant == "Primary" then
+		bgKey = "Accent"
+		hoverKey = "AccentHover"
+		textKey = "AccentText"
+	elseif variant == "Danger" then
+		bgKey = "Error"
+		hoverKey = "Error"
+		textKey = "AccentText"
+	end
+
+	local btn = UI.Create("TextButton", self.Page, {
+		Size = UDim2.new(1, 0, 0, hasDesc and 52 or 40),
+		BackgroundColor3 = theme[bgKey],
+		Text = "",
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.Corner(btn, CONSTANTS.CORNER_RADIUS_MD)
+	if variant == "Default" then
+		UI.ThemedStroke(btn, "Stroke", 1)
+	end
+	UI.Ripple(btn)
+	VNOK:BindTheme(btn, { BackgroundColor3 = bgKey })
+	Anim.AttachHover(btn, bgKey, hoverKey)
+
+	local nameLbl = UI.Create("TextLabel", btn, {
+		Size = UDim2.new(1, -46, 0, 20),
+		Position = UDim2.fromOffset(12, hasDesc and 8 or 10),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Button",
+		TextColor3 = theme[textKey],
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(nameLbl, { TextColor3 = textKey })
+
+	if hasDesc then
+		local descLbl = UI.Create("TextLabel", btn, {
+			Size = UDim2.new(1, -46, 0, 16),
+			Position = UDim2.fromOffset(12, 28),
+			BackgroundTransparency = 1,
+			Text = config.Description,
+			TextColor3 = variant == "Default" and theme.SubText or Color3.fromRGB(235, 240, 255),
+			TextSize = 11,
+			Font = CONSTANTS.DEFAULT_FONT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = CONSTANTS.Z_BASE + 4,
+		})
+		if variant == "Default" then
+			VNOK:BindTheme(descLbl, { TextColor3 = "SubText" })
+		end
+	end
+
+	local rightIcon = UI.Create("TextLabel", btn, {
+		Size = UDim2.fromOffset(22, 22),
+		Position = UDim2.new(1, -32, 0.5, -11),
+		BackgroundTransparency = 1,
+		Text = config.Icon or ICONS.ChevronRight,
+		TextColor3 = theme[textKey],
+		TextSize = 14,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(rightIcon, { TextColor3 = textKey })
+
+	if config.Tooltip then
+		self.Window.Tooltips:Attach(btn, config.Tooltip)
+	end
+
+	local function trigger()
+		if locked then
+			self.Window:Notify({
+				Title = config.Name or "Button",
+				Content = "Nút này hiện đang bị khóa.",
+				Type = "Warning",
+				Duration = 1.8,
+			})
+			return
+		end
+		local now = os.clock()
+		if cooldown > 0 and now - lastClick < cooldown then
+			return
+		end
+		lastClick = now
+		Anim.Pulse(btn, 0.99)
+		Utils.SafeCall(config.Callback)
+	end
+
+	btn.MouseButton1Click:Connect(trigger)
+	self.Window.Palette:Register(config.Name or "Button", self.Name, trigger)
+
+	return {
+		Set = function(_, newName)
+			nameLbl.Text = tostring(newName or "")
+		end,
+		SetLocked = function(_, state)
+			locked = state == true
+			rightIcon.Text = locked and ICONS.Lock or (config.Icon or ICONS.ChevronRight)
+		end,
+		Fire = trigger,
+		Instance = btn,
+	}
+end
+
+-- ============================================================================
+-- COMPONENT 6: TOGGLE (Animated Switch)
+-- ============================================================================
+function Tab:CreateToggle(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local hasDesc = config.Description and config.Description ~= ""
+	local defaultValue = config.CurrentValue == true
+	local state = defaultValue
+	local locked = config.Locked == true
+
+	local row = UI.Create("TextButton", self.Page, {
+		Size = UDim2.new(1, 0, 0, hasDesc and 52 or 40),
+		BackgroundColor3 = theme.Surface,
+		Text = "",
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.Corner(row, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(row, "Stroke", 1)
+	VNOK:BindTheme(row, { BackgroundColor3 = "Surface" })
+	Anim.AttachHover(row, "Surface", "SurfaceHover")
+
+	local nameLbl = UI.Create("TextLabel", row, {
+		Size = UDim2.new(1, -72, 0, 20),
+		Position = UDim2.fromOffset(12, hasDesc and 8 or 10),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Toggle",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(nameLbl, { TextColor3 = "Text" })
+
+	if hasDesc then
+		local descLbl = UI.Create("TextLabel", row, {
+			Size = UDim2.new(1, -72, 0, 16),
+			Position = UDim2.fromOffset(12, 28),
+			BackgroundTransparency = 1,
+			Text = config.Description,
+			TextColor3 = theme.SubText,
+			TextSize = 11,
+			Font = CONSTANTS.DEFAULT_FONT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = CONSTANTS.Z_BASE + 4,
+		})
+		VNOK:BindTheme(descLbl, { TextColor3 = "SubText" })
+	end
+
+	local track = UI.Create("Frame", row, {
+		Size = UDim2.fromOffset(42, 22),
+		Position = UDim2.new(1, -54, 0.5, -11),
+		BackgroundColor3 = state and theme.Accent or theme.StrokeLight,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(track, 11)
+
+	local knob = UI.Create("Frame", track, {
+		Size = UDim2.fromOffset(16, 16),
+		Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(knob, 8)
+
+	local function render()
+		local tTheme = VNOK:GetTheme()
+		Anim.Tween(track, CONSTANTS.ANIM_FAST, {
+			BackgroundColor3 = state and tTheme.Accent or tTheme.StrokeLight,
+		})
+		Anim.Tween(knob, CONSTANTS.ANIM_FAST, {
+			Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3),
+		})
+	end
+
+	self.Window.OnThemeChanged:Connect(render)
+
+	local controller
+	controller = {
+		Set = function(_, value, silent)
+			state = value == true
+			render()
+			if not silent then
+				Utils.SafeCall(config.Callback, state)
+			end
+		end,
+		Get = function()
+			return state
+		end,
+		Toggle = function()
+			controller:Set(not state)
+		end,
+		Reset = function()
+			controller:Set(defaultValue)
+		end,
+		SetLocked = function(_, v)
+			locked = v == true
+		end,
+		Instance = row,
+	}
+
+	row.MouseButton1Click:Connect(function()
+		if locked then
+			return
+		end
+		controller:Set(not state)
+	end)
+
+	if config.Tooltip then
+		self.Window.Tooltips:Attach(row, config.Tooltip)
+	end
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	self.Window.Palette:Register("Bật/Tắt: " .. (config.Name or "Toggle"), self.Name, function()
+		controller:Toggle()
+	end)
+
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 7: CHECKBOX
+-- ============================================================================
+function Tab:CreateCheckbox(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local defaultValue = config.CurrentValue == true
+	local state = defaultValue
+
+	local row = UI.Create("TextButton", self.Page, {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundColor3 = theme.Surface,
+		Text = "",
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.Corner(row, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(row, "Stroke", 1)
+	VNOK:BindTheme(row, { BackgroundColor3 = "Surface" })
+	Anim.AttachHover(row, "Surface", "SurfaceHover")
+
+	local box = UI.Create("Frame", row, {
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.fromOffset(12, 9),
+		BackgroundColor3 = state and theme.Accent or theme.Input,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(box, 5)
+	UI.ThemedStroke(box, state and "Accent" or "StrokeLight", 1)
+
+	local check = UI.Create("TextLabel", box, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = state and ICONS.Check or "",
+		TextColor3 = theme.AccentText,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+
+	local lbl = UI.Create("TextLabel", row, {
+		Size = UDim2.new(1, -50, 1, 0),
+		Position = UDim2.fromOffset(42, 0),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Checkbox",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_MEDIUM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(lbl, { TextColor3 = "Text" })
+
+	local function render()
+		local tTheme = VNOK:GetTheme()
+		Anim.Tween(box, CONSTANTS.ANIM_FAST, {
+			BackgroundColor3 = state and tTheme.Accent or tTheme.Input,
+		})
+		check.Text = state and ICONS.Check or ""
+		check.TextColor3 = tTheme.AccentText
+	end
+
+	local controller
+	controller = {
+		Set = function(_, value, silent)
+			state = value == true
+			render()
+			if not silent then
+				Utils.SafeCall(config.Callback, state)
+			end
+		end,
+		Get = function()
+			return state
+		end,
+		Reset = function()
+			controller:Set(defaultValue)
+		end,
+		Instance = row,
+	}
+
+	row.MouseButton1Click:Connect(function()
+		controller:Set(not state)
+	end)
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 8: SLIDER (Drag + Direct Numeric Entry)
+-- ============================================================================
+function Tab:CreateSlider(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local minVal = config.Min or 0
+	local maxVal = config.Max or 100
+	local increment = config.Increment or 1
+	local decimals = config.Decimals or (increment < 1 and 2 or 0)
+	local suffix = config.Suffix or ""
+	local defaultValue = Utils.Clamp(config.CurrentValue or minVal, minVal, maxVal)
+	local value = defaultValue
+
+	local card = self:_MakeCard(58)
+
+	local nameLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, -110, 0, 20),
+		Position = UDim2.fromOffset(12, 8),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Slider",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(nameLbl, { TextColor3 = "Text" })
+
+	local valBox = UI.Create("TextBox", card, {
+		Size = UDim2.fromOffset(78, 22),
+		Position = UDim2.new(1, -90, 0, 7),
+		BackgroundColor3 = theme.Input,
+		TextColor3 = theme.Text,
+		Text = Utils.FormatNumber(value, decimals) .. suffix,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		ClearTextOnFocus = true,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(valBox, CONSTANTS.CORNER_RADIUS_XS)
+	UI.ThemedStroke(valBox, "Stroke", 1)
+	VNOK:BindTheme(valBox, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+
+	local track = UI.Create("Frame", card, {
+		Size = UDim2.new(1, -24, 0, 8),
+		Position = UDim2.fromOffset(12, 38),
+		BackgroundColor3 = theme.Input,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(track, 4)
+	VNOK:BindTheme(track, { BackgroundColor3 = "Input" })
+
+	local fill = UI.Create("Frame", track, {
+		Size = UDim2.new(Utils.InverseLerp(minVal, maxVal, value), 0, 1, 0),
+		BackgroundColor3 = theme.Accent,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(fill, 4)
+	VNOK:BindTheme(fill, { BackgroundColor3 = "Accent" })
+
+	local knob = UI.Create("Frame", track, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(16, 16),
+		Position = UDim2.new(Utils.InverseLerp(minVal, maxVal, value), 0, 0.5, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = CONSTANTS.Z_BASE + 6,
+	})
+	UI.Corner(knob, 8)
+	UI.ThemedStroke(knob, "Accent", 2)
+
+	local function applyVisual()
+		local rel = Utils.InverseLerp(minVal, maxVal, value)
+		fill.Size = UDim2.new(rel, 0, 1, 0)
+		knob.Position = UDim2.new(rel, 0, 0.5, 0)
+		valBox.Text = Utils.FormatNumber(value, decimals) .. suffix
+	end
+
+	local controller
+	controller = {
+		Set = function(_, newVal, silent)
+			local n = tonumber(newVal)
+			if not n then
+				return
+			end
+			value = Utils.Clamp(Utils.Round(n, increment), minVal, maxVal)
+			applyVisual()
+			if not silent then
+				Utils.SafeCall(config.Callback, value)
+			end
+		end,
+		Get = function()
+			return value
+		end,
+		Reset = function()
+			controller:Set(defaultValue)
+		end,
+		Instance = card,
+	}
+
+	local dragging = false
+	local function updateFromX(x)
+		local rel = Utils.Clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+		local raw = Utils.Lerp(minVal, maxVal, rel)
+		controller:Set(raw)
+	end
+
+	track.InputBegan:Connect(function(input)
+		if Utils.IsInputClick(input) then
+			dragging = true
+			updateFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and Utils.IsInputMove(input) then
+			updateFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if dragging and Utils.IsInputClick(input) then
+			dragging = false
+		end
+	end)
+
+	valBox.FocusLost:Connect(function()
+		local num = tonumber((valBox.Text:gsub("[^%d%.%-]", "")))
+		if num then
+			controller:Set(num)
+		else
+			applyVisual()
+		end
+	end)
+
+	if config.Tooltip then
+		self.Window.Tooltips:Attach(card, config.Tooltip)
+	end
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 9: RANGE SLIDER (Dual-Handle Min/Max)
+-- ============================================================================
+function Tab:CreateRangeSlider(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local minBound = config.Min or 0
+	local maxBound = config.Max or 100
+	local increment = config.Increment or 1
+	local curMin = Utils.Clamp(config.CurrentMin or minBound, minBound, maxBound)
+	local curMax = Utils.Clamp(config.CurrentMax or maxBound, curMin, maxBound)
+	local defaultMin, defaultMax = curMin, curMax
+
+	local card = self:_MakeCard(58)
+
+	local nameLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, -130, 0, 20),
+		Position = UDim2.fromOffset(12, 8),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Range Slider",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(nameLbl, { TextColor3 = "Text" })
+
+	local readLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.fromOffset(110, 20),
+		Position = UDim2.new(1, -122, 0, 8),
+		BackgroundTransparency = 1,
+		Text = string.format("%s - %s", tostring(curMin), tostring(curMax)),
+		TextColor3 = theme.SubText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(readLbl, { TextColor3 = "SubText" })
+
+	local track = UI.Create("Frame", card, {
+		Size = UDim2.new(1, -24, 0, 8),
+		Position = UDim2.fromOffset(12, 38),
+		BackgroundColor3 = theme.Input,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(track, 4)
+	VNOK:BindTheme(track, { BackgroundColor3 = "Input" })
+
+	local fill = UI.Create("Frame", track, {
+		BackgroundColor3 = theme.Accent,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(fill, 4)
+	VNOK:BindTheme(fill, { BackgroundColor3 = "Accent" })
+
+	local knobA = UI.Create("Frame", track, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(15, 15),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = CONSTANTS.Z_BASE + 6,
+	})
+	UI.Corner(knobA, 8)
+	UI.ThemedStroke(knobA, "Accent", 2)
+
+	local knobB = UI.Create("Frame", track, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(15, 15),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = CONSTANTS.Z_BASE + 6,
+	})
+	UI.Corner(knobB, 8)
+	UI.ThemedStroke(knobB, "Accent", 2)
+
+	local function applyVisual()
+		local rA = Utils.InverseLerp(minBound, maxBound, curMin)
+		local rB = Utils.InverseLerp(minBound, maxBound, curMax)
+		fill.Position = UDim2.new(rA, 0, 0, 0)
+		fill.Size = UDim2.new(math.max(0, rB - rA), 0, 1, 0)
+		knobA.Position = UDim2.new(rA, 0, 0.5, 0)
+		knobB.Position = UDim2.new(rB, 0, 0.5, 0)
+		readLbl.Text = string.format("%s - %s", tostring(curMin), tostring(curMax))
+	end
+	applyVisual()
+
+	local controller
+	controller = {
+		Set = function(_, rangeTbl, silent)
+			if typeof(rangeTbl) ~= "table" then
+				return
+			end
+			local a = Utils.Clamp(Utils.Round(tonumber(rangeTbl.Min) or curMin, increment), minBound, maxBound)
+			local b = Utils.Clamp(Utils.Round(tonumber(rangeTbl.Max) or curMax, increment), minBound, maxBound)
+			if a > b then
+				a, b = b, a
+			end
+			curMin, curMax = a, b
+			applyVisual()
+			if not silent then
+				Utils.SafeCall(config.Callback, { Min = curMin, Max = curMax })
+			end
+		end,
+		Get = function()
+			return { Min = curMin, Max = curMax }
+		end,
+		Reset = function()
+			controller:Set({ Min = defaultMin, Max = defaultMax })
+		end,
+		Instance = card,
+	}
+
+	local activeHandle = nil
+	track.InputBegan:Connect(function(input)
+		if Utils.IsInputClick(input) then
+			local dA = math.abs(input.Position.X - knobA.AbsolutePosition.X)
+			local dB = math.abs(input.Position.X - knobB.AbsolutePosition.X)
+			activeHandle = (dA <= dB) and "Min" or "Max"
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if activeHandle and Utils.IsInputMove(input) then
+			local rel = Utils.Clamp((input.Position.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+			local val = Utils.Round(Utils.Lerp(minBound, maxBound, rel), increment)
+			if activeHandle == "Min" then
+				controller:Set({ Min = math.min(val, curMax), Max = curMax })
+			else
+				controller:Set({ Min = curMin, Max = math.max(val, curMin) })
+			end
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if activeHandle and Utils.IsInputClick(input) then
+			activeHandle = nil
+		end
+	end)
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 10: INPUT (Text / Numeric / MultiLine / Char Counter)
+-- ============================================================================
+function Tab:CreateInput(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local maxLength = config.MaxLength or 0
+	local numericOnly = config.Numeric == true
+	local multiLine = config.MultiLine == true
+	local defaultText = tostring(config.CurrentValue or "")
+
+	local card = self:_MakeCard(multiLine and 106 or 66)
+
+	local nameLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, -90, 0, 18),
+		Position = UDim2.fromOffset(12, 7),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Input",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(nameLbl, { TextColor3 = "Text" })
+
+	local counterLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.fromOffset(70, 18),
+		Position = UDim2.new(1, -82, 0, 7),
+		BackgroundTransparency = 1,
+		Text = maxLength > 0 and string.format("%d/%d", #defaultText, maxLength) or "",
+		TextColor3 = theme.MutedText,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(counterLbl, { TextColor3 = "MutedText" })
+
+	local box = UI.Create("TextBox", card, {
+		Size = UDim2.new(1, -24, 0, multiLine and 68 or 30),
+		Position = UDim2.fromOffset(12, 28),
+		BackgroundColor3 = theme.Input,
+		TextColor3 = theme.Text,
+		PlaceholderText = config.PlaceholderText or "Nhập nội dung...",
+		PlaceholderColor3 = theme.MutedText,
+		Text = defaultText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT,
+		TextWrapped = multiLine,
+		MultiLine = multiLine,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = multiLine and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center,
+		ClearTextOnFocus = config.ClearTextOnFocus == true,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(box, CONSTANTS.CORNER_RADIUS_SM)
+	UI.ThemedStroke(box, "Stroke", 1)
+	UI.Padding(box, multiLine and 6 or 0, 10, multiLine and 6 or 0, 10)
+	VNOK:BindTheme(box, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+
+	local function enforceLimits()
+		local txt = box.Text
+		if numericOnly then
+			txt = txt:gsub("[^%d%.%-]", "")
+		end
+		if maxLength > 0 and #txt > maxLength then
+			txt = txt:sub(1, maxLength)
+		end
+		if txt ~= box.Text then
+			box.Text = txt
+		end
+		if maxLength > 0 then
+			counterLbl.Text = string.format("%d/%d", #box.Text, maxLength)
+		end
+	end
+
+	box:GetPropertyChangedSignal("Text"):Connect(enforceLimits)
+
+	local controller
+	controller = {
+		Set = function(_, value, silent)
+			box.Text = tostring(value or "")
+			enforceLimits()
+			if not silent then
+				Utils.SafeCall(config.Callback, box.Text, false)
+			end
+		end,
+		Get = function()
+			return box.Text
+		end,
+		Reset = function()
+			controller:Set(defaultText)
+		end,
+		Instance = card,
+		TextBox = box,
+	}
+
+	box.FocusLost:Connect(function(enterPressed)
+		Utils.SafeCall(config.Callback, box.Text, enterPressed)
+	end)
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 11: DROPDOWN (Single-Select + Search Filter)
+-- ============================================================================
+function Tab:CreateDropdown(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local options = Utils.DeepCopy(config.Options or {})
+	local defaultValue = config.CurrentOption or options[1]
+	local selected = defaultValue
+	local isOpen = false
+	local searchable = config.Searchable ~= false
+
+	local container = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = theme.Surface,
+		ClipsDescendants = true,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(container, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(container, "Stroke", 1)
+	VNOK:BindTheme(container, { BackgroundColor3 = "Surface" })
+
+	local header = UI.Create("TextButton", container, {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+
+	local titleLbl = UI.Create("TextLabel", header, {
+		Size = UDim2.new(0.55, -12, 1, 0),
+		Position = UDim2.fromOffset(12, 0),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Dropdown",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(titleLbl, { TextColor3 = "Text" })
+
+	local valueLbl = UI.Create("TextLabel", header, {
+		Size = UDim2.new(0.45, -30, 1, 0),
+		Position = UDim2.new(0.55, 0, 0, 0),
+		BackgroundTransparency = 1,
+		Text = tostring(selected or "Chọn..."),
+		TextColor3 = theme.Accent,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(valueLbl, { TextColor3 = "Accent" })
+
+	local arrow = UI.Create("TextLabel", header, {
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.new(1, -26, 0.5, -10),
+		BackgroundTransparency = 1,
+		Text = ICONS.ChevronDown,
+		TextColor3 = theme.SubText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(arrow, { TextColor3 = "SubText" })
+
+	local searchOffset = searchable and 38 or 4
+	local searchBox = nil
+	if searchable then
+		searchBox = UI.Create("TextBox", container, {
+			Size = UDim2.new(1, -20, 0, 28),
+			Position = UDim2.fromOffset(10, 44),
+			BackgroundColor3 = theme.Input,
+			TextColor3 = theme.Text,
+			PlaceholderText = "Tìm tùy chọn...",
+			PlaceholderColor3 = theme.MutedText,
+			Text = "",
+			TextSize = 12,
+			Font = CONSTANTS.DEFAULT_FONT,
+			ClearTextOnFocus = false,
+			ZIndex = CONSTANTS.Z_BASE + 5,
+		})
+		UI.Corner(searchBox, CONSTANTS.CORNER_RADIUS_SM)
+		UI.ThemedStroke(searchBox, "Stroke", 1)
+		UI.Padding(searchBox, 0, 8, 0, 8)
+		VNOK:BindTheme(searchBox, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+	end
+
+	local list = UI.Create("ScrollingFrame", container, {
+		Size = UDim2.new(1, -16, 0, 140),
+		Position = UDim2.fromOffset(8, 40 + searchOffset),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 3,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.List(list, 3)
+
+	local controller
+
+	local function getExpandedHeight(visibleCount)
+		local listH = math.clamp(visibleCount * 31, 34, 150)
+		return 40 + searchOffset + listH + 10
+	end
+
+	local function rebuild(filter)
+		for _, child in ipairs(list:GetChildren()) do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		local tTheme = VNOK:GetTheme()
+		local visibleCount = 0
+		for i, opt in ipairs(options) do
+			if Utils.FuzzyMatch(tostring(opt), filter) then
+				visibleCount += 1
+				local isSelected = opt == selected
+				local item = UI.Create("TextButton", list, {
+					Size = UDim2.new(1, -4, 0, 28),
+					BackgroundColor3 = isSelected and tTheme.Accent or tTheme.SurfaceAlt,
+					Text = "  " .. tostring(opt),
+					TextColor3 = isSelected and tTheme.AccentText or tTheme.Text,
+					TextSize = 12,
+					Font = isSelected and CONSTANTS.DEFAULT_FONT_BOLD or CONSTANTS.DEFAULT_FONT,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					LayoutOrder = i,
+					ZIndex = CONSTANTS.Z_BASE + 6,
+				})
+				UI.Corner(item, CONSTANTS.CORNER_RADIUS_XS)
+				item.MouseButton1Click:Connect(function()
+					controller:Set(opt)
+					isOpen = false
+					arrow.Text = ICONS.ChevronDown
+					Anim.Tween(container, CONSTANTS.ANIM_FAST, { Size = UDim2.new(1, 0, 0, 40) })
+				end)
+			end
+		end
+		if isOpen then
+			Anim.Tween(container, CONSTANTS.ANIM_FAST, {
+				Size = UDim2.new(1, 0, 0, getExpandedHeight(visibleCount)),
+			})
+		end
+	end
+
+	controller = {
+		Set = function(_, opt, silent)
+			selected = opt
+			valueLbl.Text = tostring(selected or "Chọn...")
+			rebuild(searchBox and searchBox.Text or "")
+			if not silent then
+				Utils.SafeCall(config.Callback, selected)
+			end
+		end,
+		Get = function()
+			return selected
+		end,
+		Refresh = function(_, newOptions, keepSelected)
+			options = Utils.DeepCopy(newOptions or {})
+			if not keepSelected then
+				selected = options[1]
+				valueLbl.Text = tostring(selected or "Chọn...")
+			end
+			rebuild(searchBox and searchBox.Text or "")
+		end,
+		Reset = function()
+			controller:Set(defaultValue)
+		end,
+		Instance = container,
+	}
+
+	if searchBox then
+		searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+			rebuild(searchBox.Text)
+		end)
+	end
+
+	header.MouseButton1Click:Connect(function()
+		isOpen = not isOpen
+		arrow.Text = isOpen and ICONS.ChevronUp or ICONS.ChevronDown
+		if isOpen then
+			rebuild(searchBox and searchBox.Text or "")
+		else
+			Anim.Tween(container, CONSTANTS.ANIM_FAST, { Size = UDim2.new(1, 0, 0, 40) })
+		end
+	end)
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+
+-- ============================================================================
+-- COMPONENT 12: MULTI-SELECT DROPDOWN
+-- ============================================================================
+function Tab:CreateMultiDropdown(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local options = Utils.DeepCopy(config.Options or {})
+	local selectedMap = {}
+	for _, v in ipairs(config.CurrentOptions or {}) do
+		selectedMap[v] = true
+	end
+	local defaultMap = Utils.DeepCopy(selectedMap)
+	local isOpen = false
+
+	local container = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = theme.Surface,
+		ClipsDescendants = true,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(container, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(container, "Stroke", 1)
+	VNOK:BindTheme(container, { BackgroundColor3 = "Surface" })
+
+	local header = UI.Create("TextButton", container, {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+
+	local titleLbl = UI.Create("TextLabel", header, {
+		Size = UDim2.new(0.5, -12, 1, 0),
+		Position = UDim2.fromOffset(12, 0),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Multi Dropdown",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(titleLbl, { TextColor3 = "Text" })
+
+	local summaryLbl = UI.Create("TextLabel", header, {
+		Size = UDim2.new(0.5, -32, 1, 0),
+		Position = UDim2.new(0.5, 0, 0, 0),
+		BackgroundTransparency = 1,
+		Text = "0 đã chọn",
+		TextColor3 = theme.Accent,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(summaryLbl, { TextColor3 = "Accent" })
+
+	local arrow = UI.Create("TextLabel", header, {
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.new(1, -26, 0.5, -10),
+		BackgroundTransparency = 1,
+		Text = ICONS.ChevronDown,
+		TextColor3 = theme.SubText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(arrow, { TextColor3 = "SubText" })
+
+	local actionRow = UI.Create("Frame", container, {
+		Size = UDim2.new(1, -16, 0, 26),
+		Position = UDim2.fromOffset(8, 44),
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.List(actionRow, 6, Enum.FillDirection.Horizontal)
+
+	local selectAllBtn = UI.Create("TextButton", actionRow, {
+		Size = UDim2.new(0.5, -3, 1, 0),
+		BackgroundColor3 = theme.SurfaceAlt,
+		Text = "Chọn tất cả",
+		TextColor3 = theme.Text,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		ZIndex = CONSTANTS.Z_BASE + 6,
+	})
+	UI.Corner(selectAllBtn, CONSTANTS.CORNER_RADIUS_XS)
+	VNOK:BindTheme(selectAllBtn, { BackgroundColor3 = "SurfaceAlt", TextColor3 = "Text" })
+
+	local clearAllBtn = UI.Create("TextButton", actionRow, {
+		Size = UDim2.new(0.5, -3, 1, 0),
+		BackgroundColor3 = theme.SurfaceAlt,
+		Text = "Bỏ chọn hết",
+		TextColor3 = theme.Text,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		ZIndex = CONSTANTS.Z_BASE + 6,
+	})
+	UI.Corner(clearAllBtn, CONSTANTS.CORNER_RADIUS_XS)
+	VNOK:BindTheme(clearAllBtn, { BackgroundColor3 = "SurfaceAlt", TextColor3 = "Text" })
+
+	local list = UI.Create("ScrollingFrame", container, {
+		Size = UDim2.new(1, -16, 0, 140),
+		Position = UDim2.fromOffset(8, 76),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 3,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.List(list, 3)
+
+	local function getSelectedList()
+		local out = {}
+		for _, opt in ipairs(options) do
+			if selectedMap[opt] then
+				table.insert(out, opt)
+			end
+		end
+		return out
+	end
+
+	local function updateSummary()
+		local sel = getSelectedList()
+		if #sel == 0 then
+			summaryLbl.Text = "Chưa chọn"
+		elseif #sel <= 2 then
+			summaryLbl.Text = table.concat(sel, ", ")
+		else
+			summaryLbl.Text = string.format("%d mục đã chọn", #sel)
+		end
+	end
+	updateSummary()
+
+	local function rebuild()
+		for _, child in ipairs(list:GetChildren()) do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		local tTheme = VNOK:GetTheme()
+		for i, opt in ipairs(options) do
+			local active = selectedMap[opt] == true
+			local item = UI.Create("TextButton", list, {
+				Size = UDim2.new(1, -4, 0, 28),
+				BackgroundColor3 = active and tTheme.AccentDark or tTheme.SurfaceAlt,
+				Text = string.format("  %s  %s", active and ICONS.Check or " ", tostring(opt)),
+				TextColor3 = active and Color3.fromRGB(255, 255, 255) or tTheme.Text,
+				TextSize = 12,
+				Font = active and CONSTANTS.DEFAULT_FONT_SEMIBOLD or CONSTANTS.DEFAULT_FONT,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				LayoutOrder = i,
+				ZIndex = CONSTANTS.Z_BASE + 6,
+			})
+			UI.Corner(item, CONSTANTS.CORNER_RADIUS_XS)
+			item.MouseButton1Click:Connect(function()
+				selectedMap[opt] = not selectedMap[opt]
+				updateSummary()
+				rebuild()
+				Utils.SafeCall(config.Callback, getSelectedList())
+			end)
+		end
+		if isOpen then
+			local listH = math.clamp(#options * 31, 34, 150)
+			Anim.Tween(container, CONSTANTS.ANIM_FAST, { Size = UDim2.new(1, 0, 0, 84 + listH) })
+		end
+	end
+
+	selectAllBtn.MouseButton1Click:Connect(function()
+		for _, opt in ipairs(options) do
+			selectedMap[opt] = true
+		end
+		updateSummary()
+		rebuild()
+		Utils.SafeCall(config.Callback, getSelectedList())
+	end)
+
+	clearAllBtn.MouseButton1Click:Connect(function()
+		selectedMap = {}
+		updateSummary()
+		rebuild()
+		Utils.SafeCall(config.Callback, getSelectedList())
+	end)
+
+	header.MouseButton1Click:Connect(function()
+		isOpen = not isOpen
+		arrow.Text = isOpen and ICONS.ChevronUp or ICONS.ChevronDown
+		if isOpen then
+			rebuild()
+		else
+			Anim.Tween(container, CONSTANTS.ANIM_FAST, { Size = UDim2.new(1, 0, 0, 40) })
+		end
+	end)
+
+	local controller = {
+		Get = getSelectedList,
+		Set = function(_, newList, silent)
+			selectedMap = {}
+			if typeof(newList) == "table" then
+				for _, v in ipairs(newList) do
+					selectedMap[v] = true
+				end
+			end
+			updateSummary()
+			rebuild()
+			if not silent then
+				Utils.SafeCall(config.Callback, getSelectedList())
+			end
+		end,
+		Reset = function()
+			selectedMap = Utils.DeepCopy(defaultMap)
+			updateSummary()
+			rebuild()
+			Utils.SafeCall(config.Callback, getSelectedList())
+		end,
+		Refresh = function(_, newOptions)
+			options = Utils.DeepCopy(newOptions or {})
+			rebuild()
+		end,
+		Instance = container,
+	}
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 13: KEYBIND (Press / Toggle / Hold Modes)
+-- ============================================================================
+function Tab:CreateKeybind(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local defaultKey = config.CurrentKeybind or Enum.KeyCode.Unknown
+	local boundKey = defaultKey
+	local mode = config.Mode or "Press" -- "Press" | "Toggle" | "Hold"
+	local listening = false
+	local toggleState = false
+
+	local card = self:_MakeCard(40)
+
+	local nameLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, -130, 1, 0),
+		Position = UDim2.fromOffset(12, 0),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Keybind",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(nameLbl, { TextColor3 = "Text" })
+
+	local keyBtn = UI.Create("TextButton", card, {
+		Size = UDim2.fromOffset(96, 26),
+		Position = UDim2.new(1, -108, 0.5, -13),
+		BackgroundColor3 = theme.Input,
+		Text = Utils.FormatKeyName(boundKey),
+		TextColor3 = theme.Accent,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(keyBtn, CONSTANTS.CORNER_RADIUS_XS)
+	UI.ThemedStroke(keyBtn, "Stroke", 1)
+	VNOK:BindTheme(keyBtn, { BackgroundColor3 = "Input", TextColor3 = "Accent" })
+
+	local function refreshText()
+		keyBtn.Text = listening and "..." or Utils.FormatKeyName(boundKey)
+	end
+
+	local controller
+	controller = {
+		Set = function(_, newKey, silent)
+			boundKey = Utils.ParseEnumKey(newKey)
+			refreshText()
+			if not silent then
+				Utils.SafeCall(config.OnChanged, boundKey)
+			end
+		end,
+		Get = function()
+			return boundKey
+		end,
+		Reset = function()
+			controller:Set(defaultKey)
+		end,
+		Instance = card,
+	}
+
+	keyBtn.MouseButton1Click:Connect(function()
+		listening = true
+		refreshText()
+	end)
+
+	self.Window.Janitor:Connect(UserInputService.InputBegan, function(input, gameProcessed)
+		if listening then
+			if input.UserInputType == Enum.UserInputType.Keyboard then
+				listening = false
+				if input.KeyCode == Enum.KeyCode.Escape then
+					boundKey = Enum.KeyCode.Unknown
+				else
+					boundKey = input.KeyCode
+				end
+				refreshText()
+				Utils.SafeCall(config.OnChanged, boundKey)
+			elseif MOUSE_DISPLAY_NAMES[input.UserInputType] then
+				listening = false
+				boundKey = input.UserInputType
+				refreshText()
+				Utils.SafeCall(config.OnChanged, boundKey)
+			end
+			return
+		end
+
+		if gameProcessed or boundKey == Enum.KeyCode.Unknown then
+			return
+		end
+
+		local matched = (input.KeyCode == boundKey) or (input.UserInputType == boundKey)
+		if matched then
+			if mode == "Toggle" then
+				toggleState = not toggleState
+				Utils.SafeCall(config.Callback, toggleState)
+			elseif mode == "Hold" then
+				Utils.SafeCall(config.Callback, true)
+			else
+				Utils.SafeCall(config.Callback, boundKey)
+			end
+		end
+	end)
+
+	self.Window.Janitor:Connect(UserInputService.InputEnded, function(input)
+		if mode ~= "Hold" or boundKey == Enum.KeyCode.Unknown then
+			return
+		end
+		if input.KeyCode == boundKey or input.UserInputType == boundKey then
+			Utils.SafeCall(config.Callback, false)
+		end
+	end)
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 14: COLOR PICKER (HSV Box + Hue Bar + Hex Input + Presets)
+-- ============================================================================
+function Tab:CreateColorPicker(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local defaultColor = config.CurrentValue or Color3.fromRGB(96, 134, 255)
+	local h, s, v = defaultColor:ToHSV()
+	local isOpen = false
+
+	local container = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = theme.Surface,
+		ClipsDescendants = true,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(container, CONSTANTS.CORNER_RADIUS_MD)
+	UI.ThemedStroke(container, "Stroke", 1)
+	VNOK:BindTheme(container, { BackgroundColor3 = "Surface" })
+
+	local header = UI.Create("TextButton", container, {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundTransparency = 1,
+		Text = "",
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+
+	local titleLbl = UI.Create("TextLabel", header, {
+		Size = UDim2.new(1, -130, 1, 0),
+		Position = UDim2.fromOffset(12, 0),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Color Picker",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(titleLbl, { TextColor3 = "Text" })
+
+	local hexPreview = UI.Create("TextLabel", header, {
+		Size = UDim2.fromOffset(66, 20),
+		Position = UDim2.new(1, -110, 0.5, -10),
+		BackgroundTransparency = 1,
+		Text = Utils.ColorToHex(defaultColor),
+		TextColor3 = theme.SubText,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	VNOK:BindTheme(hexPreview, { TextColor3 = "SubText" })
+
+	local swatch = UI.Create("Frame", header, {
+		Size = UDim2.fromOffset(26, 20),
+		Position = UDim2.new(1, -38, 0.5, -10),
+		BackgroundColor3 = defaultColor,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(swatch, 5)
+	UI.ThemedStroke(swatch, "StrokeLight", 1)
+
+	-- Expanded body
+	local svBox = UI.Create("Frame", container, {
+		Size = UDim2.new(1, -56, 0, 110),
+		Position = UDim2.fromOffset(12, 48),
+		BackgroundColor3 = Color3.fromHSV(h, 1, 1),
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(svBox, CONSTANTS.CORNER_RADIUS_SM)
+
+	local whiteGrad = UI.Create("Frame", svBox, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = CONSTANTS.Z_BASE + 6,
+	})
+	UI.Corner(whiteGrad, CONSTANTS.CORNER_RADIUS_SM)
+	UI.Create("UIGradient", whiteGrad, {
+		Transparency = NumberSequence.new(0, 1),
+		Rotation = 0,
+	})
+
+	local blackGrad = UI.Create("Frame", svBox, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		ZIndex = CONSTANTS.Z_BASE + 7,
+	})
+	UI.Corner(blackGrad, CONSTANTS.CORNER_RADIUS_SM)
+	UI.Create("UIGradient", blackGrad, {
+		Transparency = NumberSequence.new(1, 0),
+		Rotation = 90,
+	})
+
+	local svCursor = UI.Create("Frame", svBox, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(12, 12),
+		Position = UDim2.new(s, 0, 1 - v, 0),
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_BASE + 8,
+	})
+	UI.Corner(svCursor, 6)
+	UI.Stroke(svCursor, Color3.fromRGB(255, 255, 255), 2)
+
+	local hueBar = UI.Create("Frame", container, {
+		Size = UDim2.fromOffset(22, 110),
+		Position = UDim2.new(1, -34, 0, 48),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(hueBar, CONSTANTS.CORNER_RADIUS_SM)
+	UI.Create("UIGradient", hueBar, {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 0, 0)),
+			ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
+			ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
+			ColorSequenceKeypoint.new(0.50, Color3.fromRGB(0, 255, 255)),
+			ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
+			ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
+			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 0, 0)),
+		}),
+	})
+
+	local hueCursor = UI.Create("Frame", hueBar, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.new(1, 4, 0, 4),
+		Position = UDim2.new(0.5, 0, h, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = CONSTANTS.Z_BASE + 7,
+	})
+	UI.Corner(hueCursor, 2)
+
+	local hexInput = UI.Create("TextBox", container, {
+		Size = UDim2.fromOffset(90, 26),
+		Position = UDim2.fromOffset(12, 168),
+		BackgroundColor3 = theme.Input,
+		TextColor3 = theme.Text,
+		Text = Utils.ColorToHex(defaultColor),
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		ClearTextOnFocus = false,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(hexInput, CONSTANTS.CORNER_RADIUS_XS)
+	UI.ThemedStroke(hexInput, "Stroke", 1)
+	VNOK:BindTheme(hexInput, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+
+	local presets = {
+		Color3.fromRGB(96, 134, 255),
+		Color3.fromRGB(64, 206, 140),
+		Color3.fromRGB(242, 178, 66),
+		Color3.fromRGB(235, 87, 87),
+		Color3.fromRGB(168, 108, 255),
+		Color3.fromRGB(245, 246, 250),
+	}
+	local presetRow = UI.Create("Frame", container, {
+		Size = UDim2.new(1, -124, 0, 26),
+		Position = UDim2.fromOffset(112, 168),
+		BackgroundTransparency = 1,
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.List(presetRow, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+
+	local controller
+	local function applyColor(silent)
+		local col = Color3.fromHSV(h, s, v)
+		swatch.BackgroundColor3 = col
+		svBox.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+		svCursor.Position = UDim2.new(s, 0, 1 - v, 0)
+		hueCursor.Position = UDim2.new(0.5, 0, h, 0)
+		local hex = Utils.ColorToHex(col)
+		hexPreview.Text = hex
+		hexInput.Text = hex
+		if not silent then
+			Utils.SafeCall(config.Callback, col)
+		end
+	end
+
+	for _, pCol in ipairs(presets) do
+		local pBtn = UI.Create("TextButton", presetRow, {
+			Size = UDim2.fromOffset(22, 22),
+			BackgroundColor3 = pCol,
+			Text = "",
+			ZIndex = CONSTANTS.Z_BASE + 6,
+		})
+		UI.Corner(pBtn, 4)
+		UI.Stroke(pBtn, Color3.fromRGB(255, 255, 255), 1, 0.7)
+		pBtn.MouseButton1Click:Connect(function()
+			h, s, v = pCol:ToHSV()
+			applyColor(false)
+		end)
+	end
+
+	local dragSV = false
+	local dragHue = false
+
+	local function updateSV(pos)
+		s = Utils.Clamp((pos.X - svBox.AbsolutePosition.X) / math.max(svBox.AbsoluteSize.X, 1), 0, 1)
+		v = 1 - Utils.Clamp((pos.Y - svBox.AbsolutePosition.Y) / math.max(svBox.AbsoluteSize.Y, 1), 0, 1)
+		applyColor(false)
+	end
+
+	local function updateHue(pos)
+		h = Utils.Clamp((pos.Y - hueBar.AbsolutePosition.Y) / math.max(hueBar.AbsoluteSize.Y, 1), 0, 1)
+		applyColor(false)
+	end
+
+	svBox.InputBegan:Connect(function(input)
+		if Utils.IsInputClick(input) then
+			dragSV = true
+			updateSV(input.Position)
+		end
+	end)
+	hueBar.InputBegan:Connect(function(input)
+		if Utils.IsInputClick(input) then
+			dragHue = true
+			updateHue(input.Position)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if not Utils.IsInputMove(input) then
+			return
+		end
+		if dragSV then
+			updateSV(input.Position)
+		elseif dragHue then
+			updateHue(input.Position)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if Utils.IsInputClick(input) then
+			dragSV = false
+			dragHue = false
+		end
+	end)
+
+	hexInput.FocusLost:Connect(function()
+		local parsed = Utils.HexToColor(hexInput.Text)
+		if parsed then
+			h, s, v = parsed:ToHSV()
+			applyColor(false)
+		else
+			hexInput.Text = Utils.ColorToHex(Color3.fromHSV(h, s, v))
+		end
+	end)
+
+	header.MouseButton1Click:Connect(function()
+		isOpen = not isOpen
+		Anim.Tween(container, CONSTANTS.ANIM_FAST, { Size = UDim2.new(1, 0, 0, isOpen and 206 or 40) })
+	end)
+
+	controller = {
+		Set = function(_, color, silent)
+			if typeof(color) ~= "Color3" then
+				return
+			end
+			h, s, v = color:ToHSV()
+			applyColor(silent)
+		end,
+		Get = function()
+			return Color3.fromHSV(h, s, v)
+		end,
+		Reset = function()
+			controller:Set(defaultColor)
+		end,
+		Instance = container,
+	}
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 15: PROGRESS BAR
+-- ============================================================================
+function Tab:CreateProgressBar(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local maxVal = config.Max or 100
+	local value = Utils.Clamp(config.CurrentValue or 0, 0, maxVal)
+	local accentKey = config.ColorKey or "Accent"
+
+	local card = self:_MakeCard(50)
+
+	local nameLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, -80, 0, 18),
+		Position = UDim2.fromOffset(12, 7),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Progress",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(nameLbl, { TextColor3 = "Text" })
+
+	local pctLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.fromOffset(60, 18),
+		Position = UDim2.new(1, -72, 0, 7),
+		BackgroundTransparency = 1,
+		Text = string.format("%d%%", math.floor(Utils.InverseLerp(0, maxVal, value) * 100 + 0.5)),
+		TextColor3 = theme.SubText,
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT_MONO,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(pctLbl, { TextColor3 = "SubText" })
+
+	local track = UI.Create("Frame", card, {
+		Size = UDim2.new(1, -24, 0, 10),
+		Position = UDim2.fromOffset(12, 31),
+		BackgroundColor3 = theme.Input,
+		ClipsDescendants = true,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(track, 5)
+	VNOK:BindTheme(track, { BackgroundColor3 = "Input" })
+
+	local fill = UI.Create("Frame", track, {
+		Size = UDim2.new(Utils.InverseLerp(0, maxVal, value), 0, 1, 0),
+		BackgroundColor3 = theme[accentKey],
+		ZIndex = CONSTANTS.Z_BASE + 5,
+	})
+	UI.Corner(fill, 5)
+	VNOK:BindTheme(fill, { BackgroundColor3 = accentKey })
+
+	return {
+		Set = function(_, newVal, newMax)
+			if newMax ~= nil then
+				maxVal = math.max(1, newMax)
+			end
+			value = Utils.Clamp(tonumber(newVal) or 0, 0, maxVal)
+			local rel = Utils.InverseLerp(0, maxVal, value)
+			Anim.Tween(fill, CONSTANTS.ANIM_FAST, { Size = UDim2.new(rel, 0, 1, 0) })
+			pctLbl.Text = string.format("%d%%", math.floor(rel * 100 + 0.5))
+		end,
+		SetLabel = function(_, text)
+			nameLbl.Text = tostring(text or "")
+		end,
+		Get = function()
+			return value
+		end,
+		Instance = card,
+	}
+end
+
+-- ============================================================================
+-- COMPONENT 16: STAT / KPI CARD
+-- ============================================================================
+function Tab:CreateStatCard(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local card = self:_MakeCard(68)
+
+	local titleLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, -110, 0, 18),
+		Position = UDim2.fromOffset(14, 10),
+		BackgroundTransparency = 1,
+		Text = string.upper(config.Title or "STAT"),
+		TextColor3 = theme.MutedText,
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(titleLbl, { TextColor3 = "MutedText" })
+
+	local valLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, -110, 0, 28),
+		Position = UDim2.fromOffset(14, 28),
+		BackgroundTransparency = 1,
+		Text = tostring(config.Value or "0"),
+		TextColor3 = theme.Text,
+		TextSize = 22,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(valLbl, { TextColor3 = "Text" })
+
+	local deltaKey = config.DeltaColorKey or "Success"
+	local deltaLbl = UI.Create("TextLabel", card, {
+		Size = UDim2.fromOffset(82, 22),
+		Position = UDim2.new(1, -96, 0.5, -11),
+		BackgroundColor3 = theme.SurfaceAlt,
+		Text = tostring(config.Delta or ""),
+		TextColor3 = theme[deltaKey],
+		TextSize = 11,
+		Font = CONSTANTS.DEFAULT_FONT_BOLD,
+		Visible = config.Delta ~= nil and config.Delta ~= "",
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(deltaLbl, 11)
+	VNOK:BindTheme(deltaLbl, { BackgroundColor3 = "SurfaceAlt", TextColor3 = deltaKey })
+
+	return {
+		Set = function(_, newVal, newDelta)
+			if newVal ~= nil then
+				valLbl.Text = tostring(newVal)
+			end
+			if newDelta ~= nil then
+				deltaLbl.Text = tostring(newDelta)
+				deltaLbl.Visible = newDelta ~= ""
+			end
+		end,
+		SetTitle = function(_, newTitle)
+			titleLbl.Text = string.upper(tostring(newTitle or ""))
+		end,
+		Instance = card,
+	}
+end
+
+-- ============================================================================
+-- COMPONENT 17: SEGMENTED CONTROL
+-- ============================================================================
+function Tab:CreateSegmentedControl(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local options = config.Options or { "A", "B" }
+	local selected = config.CurrentOption or options[1]
+	local buttons = {}
+
+	local card = self:_MakeCard(44)
+	UI.Padding(card, 5, 6, 5, 6)
+
+	local row = UI.Create("Frame", card, {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = theme.Input,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(row, CONSTANTS.CORNER_RADIUS_SM)
+	UI.List(row, 4, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	UI.Padding(row, 3, 3, 3, 3)
+	VNOK:BindTheme(row, { BackgroundColor3 = "Input" })
+
+	local count = math.max(#options, 1)
+	local function render()
+		local tTheme = VNOK:GetTheme()
+		for opt, btn in pairs(buttons) do
+			local active = opt == selected
+			Anim.Tween(btn, CONSTANTS.ANIM_FAST, {
+				BackgroundColor3 = active and tTheme.Accent or tTheme.Input,
+				TextColor3 = active and tTheme.AccentText or tTheme.SubText,
+			})
+		end
+	end
+
+	for i, opt in ipairs(options) do
+		local btn = UI.Create("TextButton", row, {
+			Size = UDim2.new(1 / count, -3, 1, 0),
+			BackgroundColor3 = opt == selected and theme.Accent or theme.Input,
+			Text = tostring(opt),
+			TextColor3 = opt == selected and theme.AccentText or theme.SubText,
+			TextSize = 12,
+			Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+			LayoutOrder = i,
+			ZIndex = CONSTANTS.Z_BASE + 5,
+		})
+		UI.Corner(btn, CONSTANTS.CORNER_RADIUS_XS)
+		buttons[opt] = btn
+
+		btn.MouseButton1Click:Connect(function()
+			selected = opt
+			render()
+			Utils.SafeCall(config.Callback, selected)
+		end)
+	end
+
+	local controller = {
+		Set = function(_, opt, silent)
+			if buttons[opt] then
+				selected = opt
+				render()
+				if not silent then
+					Utils.SafeCall(config.Callback, selected)
+				end
+			end
+		end,
+		Get = function()
+			return selected
+		end,
+		Reset = function()
+			selected = options[1]
+			render()
+			Utils.SafeCall(config.Callback, selected)
+		end,
+		Instance = card,
+	}
+
+	if config.Flag then
+		self.Window.Config:RegisterFlag(config.Flag, controller)
+	end
+	return controller
+end
+
+-- ============================================================================
+-- COMPONENT 18: BADGE ROW
+-- ============================================================================
+function Tab:CreateBadgeRow(tags)
+	local theme = VNOK:GetTheme()
+	local row = UI.Create("Frame", self.Page, {
+		Size = UDim2.new(1, 0, 0, 28),
+		BackgroundTransparency = 1,
+		LayoutOrder = self:NextOrder(),
+		ZIndex = CONSTANTS.Z_BASE + 3,
+	})
+	UI.List(row, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+
+	local function render(list)
+		for _, child in ipairs(row:GetChildren()) do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		for i, tag in ipairs(list or {}) do
+			local text = typeof(tag) == "table" and tag.Text or tostring(tag)
+			local key = typeof(tag) == "table" and tag.ColorKey or "SurfaceAlt"
+			local pill = UI.Create("TextLabel", row, {
+				Size = UDim2.fromOffset(0, 22),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundColor3 = theme[key] or theme.SurfaceAlt,
+				Text = text,
+				TextColor3 = key == "SurfaceAlt" and theme.Text or Utils.GetContrastText(theme[key] or theme.SurfaceAlt),
+				TextSize = 11,
+				Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+				LayoutOrder = i,
+				ZIndex = CONSTANTS.Z_BASE + 4,
+			})
+			UI.Corner(pill, 11)
+			UI.Padding(pill, 0, 10, 0, 10)
+		end
+	end
+
+	render(tags)
+	return {
+		Set = function(_, newTags)
+			render(newTags)
+		end,
+		Instance = row,
+	}
+end
+
+-- ============================================================================
+-- COMPONENT 19: SEARCHABLE LIST VIEW
+-- ============================================================================
+function Tab:CreateList(config)
+	config = config or {}
+	local theme = VNOK:GetTheme()
+	local items = Utils.DeepCopy(config.Items or {})
+
+	local card = self:_MakeCard(196)
+	UI.Padding(card, 10, 10, 10, 10)
+	UI.List(card, 6)
+
+	local header = UI.Create("TextLabel", card, {
+		Size = UDim2.new(1, 0, 0, 18),
+		BackgroundTransparency = 1,
+		Text = config.Name or "Danh sách",
+		TextColor3 = theme.Text,
+		TextSize = 13,
+		Font = CONSTANTS.DEFAULT_FONT_SEMIBOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 1,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	VNOK:BindTheme(header, { TextColor3 = "Text" })
+
+	local search = UI.Create("TextBox", card, {
+		Size = UDim2.new(1, 0, 0, 28),
+		BackgroundColor3 = theme.Input,
+		TextColor3 = theme.Text,
+		PlaceholderText = "Tìm trong danh sách...",
+		PlaceholderColor3 = theme.MutedText,
+		Text = "",
+		TextSize = 12,
+		Font = CONSTANTS.DEFAULT_FONT,
+		ClearTextOnFocus = false,
+		LayoutOrder = 2,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.Corner(search, CONSTANTS.CORNER_RADIUS_XS)
+	UI.ThemedStroke(search, "Stroke", 1)
+	UI.Padding(search, 0, 8, 0, 8)
+	VNOK:BindTheme(search, { BackgroundColor3 = "Input", TextColor3 = "Text" })
+
+	local scroll = UI.Create("ScrollingFrame", card, {
+		Size = UDim2.new(1, 0, 0, 120),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 3,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 3,
+		ZIndex = CONSTANTS.Z_BASE + 4,
+	})
+	UI.List(scroll, 4)
+
+	local function rebuild(query)
+		for _, child in ipairs(scroll:GetChildren()) do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		local tTheme = VNOK:GetTheme()
+		for i, label in ipairs(items) do
+			if Utils.FuzzyMatch(tostring(label), query) then
+				local row = UI.Create("Frame", scroll, {
+					Size = UDim2.new(1, -4, 0, 28),
+					BackgroundColor3 = tTheme.SurfaceAlt,
+					LayoutOrder = i,
+					ZIndex = CONSTANTS.Z_BASE + 5,
+				})
+				UI.Corner(row, CONSTANTS.CORNER_RADIUS_XS)
+
+				local selectBtn = UI.Create("TextButton", row, {
+					Size = UDim2.new(1, config.Removable and -32 or -8, 1, 0),
+					Position = UDim2.fromOffset(8, 0),
+					BackgroundTransparency = 1,
+					Text = tostring(label),
+					TextColor3 = tTheme.Text,
+					TextSize = 12,
+					Font = CONSTANTS.DEFAULT_FONT,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					ZIndex = CONSTANTS.Z_BASE + 6,
+				})
+				selectBtn.MouseButton1Click:Connect(function()
+					Utils.SafeCall(config.OnSelect, label, i)
+				end)
+
+				if config.Removable then
+					local delBtn = UI.Create("TextButton", row, {
+						Size = UDim2.fromOffset(22, 22),
+						Position = UDim2.new(1, -26, 0.5, -11),
+						BackgroundColor3 = tTheme.Surface,
+						Text = ICONS.Close,
+						TextColor3 = tTheme.Error,
+						TextSize = 12,
+						Font = CONSTANTS.DEFAULT_FONT_BOLD,
+						ZIndex = CONSTANTS.Z_BASE + 6,
+					})
+					UI.Corner(delBtn, 4)
+					delBtn.MouseButton1Click:Connect(function()
+						table.remove(items, i)
+						rebuild(search.Text)
+						Utils.SafeCall(config.OnRemove, label, i)
+					end)
+				end
+			end
+		end
+	end
+
+	search:GetPropertyChangedSignal("Text"):Connect(function()
+		rebuild(search.Text)
+	end)
+	rebuild("")
+
+	return {
+		AddItem = function(_, label)
+			table.insert(items, label)
+			rebuild(search.Text)
+		end,
+		SetItems = function(_, newItems)
+			items = Utils.DeepCopy(newItems or {})
+			rebuild(search.Text)
+		end,
+		GetItems = function()
+			return Utils.DeepCopy(items)
+		end,
+		Instance = card,
+	}
+end
+
+-- ============================================================================
+-- SECTION 17: BUILT-IN SETTINGS TAB GENERATOR
+-- ============================================================================
+
+function Window:AddSettingsTab(tabName)
+	local tab = self:CreateTab(tabName or "Cài đặt", ICONS.Settings)
+
+	tab:CreateSection("Giao diện")
+	tab:CreateDropdown({
+		Name = "Chủ đề (Theme)",
+		Options = VNOK:GetThemeNames(),
+		CurrentOption = VNOK.ActiveThemeName,
+		Searchable = false,
+		Callback = function(selectedTheme)
+			VNOK:ApplyTheme(selectedTheme)
+		end,
+	})
+
+	tab:CreateSlider({
+		Name = "Tỉ lệ giao diện",
+		Min = 0.75,
+		Max = 1.3,
+		Increment = 0.05,
+		Decimals = 2,
+		CurrentValue = VNOK.GlobalScale,
+		Suffix = "x",
+		Callback = function(val)
+			VNOK:SetScale(val)
+		end,
+	})
+
+	tab:CreateToggle({
+		Name = "Hiệu ứng chuyển động",
+		CurrentValue = VNOK.AnimationsEnabled,
+		Callback = function(enabled)
+			VNOK.AnimationsEnabled = enabled
+		end,
+	})
+
+	tab:CreateToggle({
+		Name = "Hiện gợi ý (Tooltips)",
+		CurrentValue = VNOK.TooltipsEnabled,
+		Callback = function(enabled)
+			VNOK.TooltipsEnabled = enabled
+		end,
+	})
+
+	tab:CreateDropdown({
+		Name = "Vị trí thông báo",
+		Options = { "BottomRight", "BottomLeft", "TopRight", "TopLeft" },
+		CurrentOption = VNOK.NotificationPosition,
+		Searchable = false,
+		Callback = function(pos)
+			VNOK.NotificationPosition = pos
+			self.Notifications:SetPosition(pos)
+		end,
+	})
+
+	tab:CreateSection("Phím tắt & Hệ thống")
+	tab:CreateKeybind({
+		Name = "Phím ẩn/hiện menu",
+		CurrentKeybind = self.ToggleKey,
+		OnChanged = function(newKey)
+			self.ToggleKey = newKey
+			self:Notify({
+				Title = "Phím tắt",
+				Content = "Đã đổi phím ẩn/hiện thành: " .. Utils.FormatKeyName(newKey),
+				Type = "Success",
+				Duration = 2,
+			})
+		end,
+	})
+
+	tab:CreateButton({
+		Name = "Mở bảng tìm kiếm nhanh",
+		Description = "Phím tắt mặc định: Ctrl + K",
+		Callback = function()
+			self.Palette:Show()
+		end,
+	})
+
+	tab:CreateSection("Cấu hình (JSON)")
+	local jsonBox = tab:CreateInput({
+		Name = "Chuỗi cấu hình JSON",
+		PlaceholderText = "Bấm 'Xuất JSON' hoặc dán cấu hình vào đây...",
+		MultiLine = true,
+	})
+
+	tab:CreateButton({
+		Name = "Xuất JSON cấu hình hiện tại",
+		Callback = function()
+			local encoded, err = self.Config:ExportJSON()
+			if encoded then
+				jsonBox:Set(encoded, true)
+				self:Notify({
+					Title = "Cấu hình",
+					Content = "Đã xuất dữ liệu JSON vào ô nhập.",
+					Type = "Success",
+					Duration = 2.5,
+				})
+			else
+				self:Notify({
+					Title = "Lỗi",
+					Content = tostring(err),
+					Type = "Error",
+					Duration = 3,
+				})
+			end
+		end,
+	})
+
+	tab:CreateButton({
+		Name = "Nhập JSON cấu hình",
+		Callback = function()
+			local ok, info = self.Config:ImportJSON(jsonBox:Get())
+			if ok then
+				self:Notify({
+					Title = "Cấu hình",
+					Content = string.format("Đã áp dụng %d thiết lập.", tonumber(info) or 0),
+					Type = "Success",
+					Duration = 2.5,
+				})
+			else
+				self:Notify({
+					Title = "Lỗi nhập JSON",
+					Content = tostring(info),
+					Type = "Error",
+					Duration = 3,
+				})
+			end
+		end,
+	})
+
+	tab:CreateButton({
+		Name = "Đặt lại tất cả về mặc định",
+		Variant = "Danger",
+		Callback = function()
+			self:Confirm(
+				"Đặt lại cấu hình?",
+				"Mọi tùy chọn có gắn Flag sẽ quay về giá trị mặc định.",
+				function()
+					self.Config:ResetAllDefaults()
+					self:Notify({
+						Title = "Hoàn tất",
+						Content = "Đã đặt lại toàn bộ cấu hình mặc định.",
+						Type = "Success",
+						Duration = 2.5,
+					})
+				end,
+				nil,
+				true
+			)
+		end,
+	})
+
+	tab:CreateSection("Thông tin thư viện")
+	tab:CreateParagraph({
+		Title = "VNOK UI Library v" .. VNOK.Version,
+		Content = "Bộ thư viện UI Luau chuẩn Roblox Studio (không can thiệp bên ngoài). Hỗ trợ Theme Engine, Config Manager, Toast, Modal, Tooltip, Command Palette và Access Gate.",
+	})
+
+	return tab
+end
+
+-- ============================================================================
+-- SECTION 18: GLOBAL LIBRARY CONTROLS
+-- ============================================================================
+
+function VNOK:GetWindows()
+	return table.clone(self.Windows)
+end
+
+function VNOK:DestroyAll()
+	local snapshot = table.clone(self.Windows)
+	for _, win in ipairs(snapshot) do
+		win:Destroy()
+	end
+	self.Windows = {}
+	self.ThemeBindings = {}
+	self.Flags = {}
+end
+
+function VNOK:GetFlag(flag)
+	return self.Flags[flag]
+end
+
+return VNOK
